@@ -140,8 +140,11 @@ test('a signed-in operator is served their own campaign segments and never anoth
     // The negative. Asserted on the *rule* rather than on the count, because a
     // count of one is also what a page showing the wrong single segment has --
     // and here the name is identical, so the rule is the only thing that differs.
-    $this->get('http://harbor-cleanup.test/segments')
-        ->assertDontSee('021');
+    // Searched in the page's props rather than its HTML: the HTML also carries
+    // the build's asset hashes, and a hash can hold any three digits.
+    $response = $this->get('http://harbor-cleanup.test/segments');
+
+    expect(json_encode($response->inertiaProps()))->not->toContain('021');
 });
 
 test('a segment addressed by an id both campaigns use resolves against the host, never across the two', function (): void {
@@ -158,13 +161,14 @@ test('a segment addressed by an id both campaigns use resolves against the host,
         'password' => 'password',
     ])->assertRedirect();
 
-    $this->get('http://harbor-cleanup.test/segments/'.$harborSegment->getKey().'/edit')
+    $response = $this->get('http://harbor-cleanup.test/segments/'.$harborSegment->getKey().'/edit')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('segments/Edit')
             ->where('segment.postcode_prefixes', ['902'])
-        )
-        ->assertDontSee('021');
+        );
+
+    expect(json_encode($response->inertiaProps()))->not->toContain('021');
 
     // **The same id, on the other campaign's host, answered as that campaign.**
     // Two in-process artifacts stack here and only one is obvious. The session
@@ -177,15 +181,16 @@ test('a segment addressed by an id both campaigns use resolves against the host,
     // entirely the harness's doing.
     Auth::forgetGuards();
 
-    $this->get('http://ridge-restoration.test/segments/'.$ridgeSegment->getKey().'/edit')
+    $response = $this->get('http://ridge-restoration.test/segments/'.$ridgeSegment->getKey().'/edit')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             // Answered as the other campaign's own operator, not as the one who
             // signed in. The identity did not travel; only the id did.
             ->where('auth.user.email', 'operator@ridge-restoration.test')
             ->where('segment.postcode_prefixes', ['021'])
-        )
-        ->assertDontSee('902');
+        );
+
+    expect(json_encode($response->inertiaProps()))->not->toContain('902');
 
     // And what a real browser gets, since it never sends that cookie here.
     $this->flushSession();

@@ -168,28 +168,32 @@ test('the compose form offers the host campaign\'s segments and never another ca
 
     // The positive half, in the same run and through the same session: without
     // it the negative is satisfied by a page that offers nobody anything.
-    $this->get('http://harbor-cleanup.test/blasts/create')
+    $response = $this->get('http://harbor-cleanup.test/blasts/create')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('blasts/Create')
             ->has('segments', 1)
             ->where('segments.0.postcode_prefixes', ['902'])
             ->where('auth.user.email', 'operator@harbor-cleanup.test')
-        )
-        // Asserted on the rule rather than the name, because the name is
-        // identical in both campaigns and would prove nothing.
-        ->assertDontSee('021');
+        );
+
+    // Asserted on the rule rather than the name, because the name is
+    // identical in both campaigns and would prove nothing. Searched in the
+    // page's props rather than its HTML: the HTML also carries the build's
+    // asset hashes, and a hash can hold any three digits.
+    expect(json_encode($response->inertiaProps()))->not->toContain('021');
 
     signInAt('ridge-restoration.test', 'operator@ridge-restoration.test');
 
-    $this->get('http://ridge-restoration.test/blasts/create')
+    $response = $this->get('http://ridge-restoration.test/blasts/create')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->has('segments', 1)
             ->where('segments.0.postcode_prefixes', ['021'])
             ->where('auth.user.email', 'operator@ridge-restoration.test')
-        )
-        ->assertDontSee('902');
+        );
+
+    expect(json_encode($response->inertiaProps()))->not->toContain('902');
 });
 
 test('a blast aimed by an id both campaigns use reaches the host campaign\'s own people', function (): void {
@@ -272,25 +276,27 @@ test('the blast list names the host campaign\'s own narrowing, never the other\'
     // The eager load follows the pointer into a second table, which is the
     // step this page did not take before Step 4 -- and the one place a
     // relation resolved against the wrong connection would show as a name.
-    $this->get('http://harbor-cleanup.test/blasts')
+    $response = $this->get('http://harbor-cleanup.test/blasts')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->has('blasts', 1)
             ->where('blasts.0.segment.postcode_prefixes', ['902'])
         )
-        ->assertDontSee('021')
         ->assertDontSee('Ridge path closure');
+
+    expect(json_encode($response->inertiaProps()))->not->toContain('021');
 
     signInAt('ridge-restoration.test', 'operator@ridge-restoration.test');
 
-    $this->get('http://ridge-restoration.test/blasts')
+    $response = $this->get('http://ridge-restoration.test/blasts')
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->has('blasts', 1)
             ->where('blasts.0.segment.postcode_prefixes', ['021'])
         )
-        ->assertDontSee('902')
         ->assertDontSee('Dockside works begin');
+
+    expect(json_encode($response->inertiaProps()))->not->toContain('902');
 });
 
 test('a segment one campaign has a blast aimed at is still removable in the other', function (): void {
