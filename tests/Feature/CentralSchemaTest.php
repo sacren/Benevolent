@@ -227,3 +227,16 @@ test('the central database does not carry who a campaign admitted', function ():
     // difference in the first test's exact list.
     expect(Schema::hasTable('operator_invitations'))->toBeFalse();
 });
+
+test('the central database does not carry a campaign\'s contributors or their contributions', function (): void {
+    // A committee's record of the money it received, and of the people it came
+    // from, with their mailing addresses, employers and occupations (D-101). A
+    // central copy would let one campaign read another's donors.
+    //
+    // Same suite, same reason (L-18). `contributors` carries no foreign key, so
+    // a misfiling of it migrates cleanly and is reported here by name, beside
+    // the first test's exact list; `contributions` carries one to
+    // `contributors`, so it misfiles only together with it.
+    expect(Schema::hasTable('contributors'))->toBeFalse()
+        ->and(Schema::hasTable('contributions'))->toBeFalse();
+});

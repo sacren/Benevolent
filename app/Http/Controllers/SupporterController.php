@@ -470,6 +470,16 @@ class SupporterController extends Controller
      * afterwards the address and the token are in no column, and both
      * withdrawals are still there, the attributed one still pointing at the
      * recipient row.
+     *
+     * **`contributors` and `contributions` are untouched too, by decision rather
+     * than by absence (D-103).** A contributor carries no key to a supporter
+     * (D-101), so this deletion cannot reach one; and a contributor who is the
+     * same person keeps the name and mailing address an owner typed, because a
+     * committee keeps its records of receipts for three years after the report
+     * they relate to is filed. The guarantee is therefore that nothing the
+     * supporter row brought survives, not that the person is in no column:
+     * tests/Campaign/ContributorRetentionTest.php pins exactly that, and
+     * deferral 37 holds contributor erasure.
      */
     public function destroy(Supporter $supporter): RedirectResponse
     {
