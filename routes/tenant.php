@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\BlastController;
+use App\Http\Controllers\ContributionController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OperatorController;
 use App\Http\Controllers\OperatorInvitationController;
@@ -145,6 +146,15 @@ Route::middleware('tenant')->group(function (): void {
         // every campaign, so which invitation it names is the Host header's to
         // say, exactly as for a blast.
         Route::delete('operators/invitations/{invitation}', [OperatorInvitationController::class, 'destroy'])->name('operators.invitations.destroy');
+
+        // The money the campaign received, and recording it (D-101). Authority
+        // is settled by ContributionPolicy inside the controller, for the
+        // reason every route above carries no `can:` middleware. No edit or
+        // delete route: D-101 leaves both out, and D-103 keeps a contributor
+        // with contributions from being deleted at all.
+        Route::get('contributions', [ContributionController::class, 'index'])->name('contributions.index');
+        Route::get('contributions/create', [ContributionController::class, 'create'])->name('contributions.create');
+        Route::post('contributions', [ContributionController::class, 'store'])->name('contributions.store');
     });
 
     /*

@@ -4,6 +4,7 @@ import {
     BookOpen,
     FolderGit2,
     Funnel,
+    HandCoins,
     LayoutGrid,
     Send,
     UserCog,
@@ -26,6 +27,7 @@ import {
 import { usePermissions } from '@/composables/usePermissions';
 import { dashboard } from '@/routes';
 import { index as blasts } from '@/routes/blasts';
+import { index as contributions } from '@/routes/contributions';
 import { index as operators } from '@/routes/operators';
 import { index as segments } from '@/routes/segments';
 import { index as supporters } from '@/routes/supporters';
@@ -57,24 +59,34 @@ const campaignNavItems: NavItem[] = [
 ];
 
 /*
- * Offered only to somebody who may act on it. Hiding it is a courtesy rather
- * than the defence -- OperatorPolicy refuses the request whatever the sidebar
- * rendered -- but a link that answers 403 to every Staff operator who clicks it
- * is a control the product should not have shown them. The roster is where an
- * Owner invites somebody from, so it replaces the invitation form's own link.
+ * Each offered only to somebody who may act on it. Hiding them is a courtesy
+ * rather than the defence -- ContributionPolicy and OperatorPolicy refuse the
+ * request whatever the sidebar rendered -- but a link that answers 403 to every
+ * Staff operator who clicks it is a control the product should not have shown
+ * them. The roster is where an Owner invites somebody from, so it replaces the
+ * invitation form's own link.
  */
-const mainNavItems = computed<NavItem[]>(() =>
-    can('manage-operators')
+const mainNavItems = computed<NavItem[]>(() => [
+    ...campaignNavItems,
+    ...(can('record-contributions')
         ? [
-              ...campaignNavItems,
+              {
+                  title: 'Contributions',
+                  href: contributions(),
+                  icon: HandCoins,
+              },
+          ]
+        : []),
+    ...(can('manage-operators')
+        ? [
               {
                   title: 'Operators',
                   href: operators(),
                   icon: UserCog,
               },
           ]
-        : campaignNavItems,
-);
+        : []),
+]);
 
 const footerNavItems: NavItem[] = [
     {

@@ -34,7 +34,8 @@ enum Permission: string
      * someone who can decide its roster without every operator being able to.
      * It was the *only* thing separating the two roles until the supporter
      * module arrived; ExportSupporters and DeleteSupporters below are the
-     * second and third, and SendBlasts the fourth. (A count in prose is a claim
+     * second and third, SendBlasts the fourth, and RecordContributions the
+     * fifth. (A count in prose is a claim
      * nothing runs, so it rots — this one is kept current in the same edit that
      * moves it, which is the only discipline that works.)
      */
@@ -176,4 +177,21 @@ enum Permission: string
      * likelier to arrive, because sending is a rhythm rather than an errand.
      */
     case SendBlasts = 'send-blasts';
+
+    /**
+     * See the contributions the campaign has received, and record one (D-101).
+     *
+     * Owner-only, and the first permission withheld on what the record *holds*
+     * rather than on what an act does. A contributor row carries a street
+     * address, an employer and an occupation, which no other table in the
+     * product holds, and the campaign keeps it for years (D-103), so the list
+     * is not the supporter list's kind of page. Seeing and recording share one
+     * case because D-101 gives both to Owners and neither to Staff: a second
+     * case would discriminate nobody.
+     *
+     * Trigger to revisit: the first campaign where somebody other than an Owner
+     * enters the money as it arrives -- a treasurer's assistant is the
+     * plausible one -- which would split recording from reading.
+     */
+    case RecordContributions = 'record-contributions';
 }

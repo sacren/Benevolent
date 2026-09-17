@@ -1,0 +1,152 @@
+<script setup lang="ts">
+import { Head, Link } from '@inertiajs/vue3';
+import Heading from '@/components/Heading.vue';
+import { Button } from '@/components/ui/button';
+import { create, index } from '@/routes/contributions';
+import type { Contribution } from '@/types';
+
+defineProps<{
+    contributions: Contribution[];
+}>();
+
+/*
+ * The money the campaign received (D-101). Shown only to operators who may
+ * record it -- ContributionPolicy refuses the request otherwise -- so nothing
+ * here is hidden behind a permission check.
+ */
+
+const dollars = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+});
+
+function money(cents: number): string {
+    return dollars.format(cents / 100);
+}
+
+defineOptions({
+    layout: {
+        breadcrumbs: [{ title: 'Contributions', href: index() }],
+    },
+});
+</script>
+
+<template>
+    <Head title="Contributions" />
+
+    <div class="flex h-full flex-1 flex-col gap-6 p-4">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <Heading
+                title="Contributions"
+                :description="
+                    contributions.length === 1
+                        ? '1 contribution this campaign has recorded'
+                        : `${contributions.length} contributions this campaign has recorded`
+                "
+            />
+
+            <Button as-child>
+                <Link :href="create()">Record a contribution</Link>
+            </Button>
+        </div>
+
+        <!--
+            Said once, above the list, because it is the one thing an owner
+            reading "itemized" needs and cannot see: the aggregate is per
+            contributor as recorded here, so one person entered twice is
+            aggregated as two.
+        -->
+        <p class="max-w-3xl text-sm text-muted-foreground">
+            Itemized means the contributor's total for the House election cycle,
+            this contribution included, is over $200. Contributions are added up
+            per contributor as recorded here, so a person recorded twice is
+            added up as two. This is arithmetic, not legal advice.
+        </p>
+
+        <div
+            v-if="contributions.length === 0"
+            class="rounded-xl border border-sidebar-border/70 p-8 text-center dark:border-sidebar-border"
+        >
+            <p class="text-sm text-muted-foreground">No contributions yet.</p>
+        </div>
+
+        <div
+            v-else
+            class="overflow-x-auto rounded-xl border border-sidebar-border/70 dark:border-sidebar-border"
+        >
+            <table class="w-full text-left text-sm">
+                <thead
+                    class="border-b border-sidebar-border/70 dark:border-sidebar-border"
+                >
+                    <tr
+                        class="text-xs tracking-wide text-muted-foreground uppercase"
+                    >
+                        <th scope="col" class="px-4 py-3 font-medium">
+                            Received
+                        </th>
+                        <th scope="col" class="px-4 py-3 font-medium">
+                            Contributor
+                        </th>
+                        <th
+                            scope="col"
+                            class="px-4 py-3 text-right font-medium"
+                        >
+                            Amount
+                        </th>
+                        <th
+                            scope="col"
+                            class="px-4 py-3 text-right font-medium"
+                        >
+                            Cycle to date
+                        </th>
+                        <th scope="col" class="px-4 py-3 font-medium">
+                            Itemized
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr
+                        v-for="contribution in contributions"
+                        :key="contribution.id"
+                        class="border-b border-sidebar-border/70 align-top last:border-0 dark:border-sidebar-border"
+                    >
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            {{ contribution.received_on }}
+                        </td>
+                        <td class="px-4 py-3">
+                            <div>{{ contribution.contributor.name }}</div>
+                            <div class="text-muted-foreground">
+                                {{ contribution.contributor.mailing_address }}
+                            </div>
+                            <div class="text-muted-foreground">
+                                {{
+                                    contribution.contributor.occupation ??
+                                    'Occupation not given'
+                                }},
+                                {{
+                                    contribution.contributor.employer ??
+                                    'employer not given'
+                                }}
+                            </div>
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            {{ money(contribution.amount_cents) }}
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            {{ money(contribution.aggregate_cents) }}
+                            <span class="text-muted-foreground"
+                                >({{ contribution.cycle }})</span
+                            >
+                        </td>
+                        <td
+                            class="px-4 py-3"
+                            :data-test="`contribution-itemized-${contribution.id}`"
+                        >
+                            {{ contribution.itemized ? 'Yes' : 'No' }}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</template>

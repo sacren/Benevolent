@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers;
+
+use App\Donations\Itemization;
+use App\Http\Requests\Donations\RecordContributionRequest;
+use App\Models\Contribution;
+use App\Models\Contributor;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * The contributions a campaign received, and recording one (D-101): owners
+ * record and list, Staff neither.
+ *
+ * **Authority is asked of ContributionPolicy**, never of a permission string and
+ * never of a `can:` middleware on the route, for the reason every controller
+ * here gives: the ability a route checks and the ability its action performs
+ * cannot drift apart.
+ *
+ * **Props are built field by field, never whole models**, so a column added to
+ * `contributors` later reaches the page only when somebody chooses to send it.
+ *
+ * **No AuditEvent is written per contribution** (D-101), so ordinary work does
+ * not grow the audit trail and deferral 10 does not fire. Nothing here is legal
+ * advice.
+ */
+class ContributionController extends Controller
+{
+    use AuthorizesRequests;
+
+    /**
+     * Every contribution, newest receipt first, each with its contributor and
+     * the cycle-to-date aggregate and itemization App\Donations\Itemization
+     * computes.
+     *
+     * **Unpaginated, because the rule needs every row.** The aggregate for one
+     * contribution depends on every earlier one from the same source in its
+     * cycle, so the whole table is read once and the rule run over it. Trigger
+     * to revisit: the first campaign whose contributions page is slow to
+     * answer, measured, at which point the aggregate is what moves, not the
+     * page size.
+     */
+    public function index(): Response
+    {
+        $this->authorize('viewAny', Contribution::class);
+
+        $contributions = Contribution::query()
+            ->with('contributor')
+            ->orderByDesc('received_on')
+            ->orderByDesc('id')
+            ->get();
+
+        $itemization = Itemization::of(array_values($contributions->map(fn (Contribution $contribution): array => [
+            'id' => $contribution->id,
+            'contributor_id' => $contribution->contributor_id,
+            'amount_cents' => $contribution->amount_cents,
+            'received_on' => $contribution->received_on->format('Y-m-d'),
+        ])->all()));
+
+        return Inertia::render('contributions/Index', [
+            'contributions' => $contributions->map(fn (Contribution $contribution): array => [
+                'id' => $contribution->id,
+                'amount_cents' => $contribution->amount_cents,
+                'received_on' => $contribution->received_on->format('Y-m-d'),
+                ...$itemization[$contribution->id],
+                'contributor' => [
+                    'id' => $contribution->contributor->id,
+                    'name' => $contribution->contributor->name,
+                    'mailing_address' => $contribution->contributor->mailing_address,
+                    'employer' => $contribution->contributor->employer,
+                    'occupation' => $contribution->contributor->occupation,
+                ],
+            ])->values()->all(),
+        ]);
+    }
+
+    /**
+     * Show the form, offering the contributors already recorded by name, with
+     * the address that tells two of one name apart.
+     */
+    public function create(): Response
+    {
+        $this->authorize('create', Contribution::class);
+
+        return Inertia::render('contributions/Create', [
+            'contributors' => Contributor::query()
+                ->orderBy('name')
+                ->orderBy('id')
+                ->get(['id', 'name', 'mailing_address'])
+                ->map(fn (Contributor $contributor): array => [
+                    'id' => $contributor->id,
+                    'name' => $contributor->name,
+                    'mailing_address' => $contributor->mailing_address,
+                ])
+                ->all(),
+        ]);
+    }
+
+    /**
+     * Record a contribution, making its contributor first when the form names
+     * a new one; both rows or neither.
+     */
+    public function store(RecordContributionRequest $request): RedirectResponse
+    {
+        $this->authorize('create', Contribution::class);
+
+        DB::transaction(function () use ($request): void {
+            $contributor = ($new = $request->newContributor()) === null
+                ? Contributor::query()->findOrFail((int) $request->validated('contributor_id'))
+                : Contributor::query()->create($new);
+
+            $contributor->contributions()->create($request->contribution());
+        });
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Contribution recorded.')]);
+
+        return to_route('contributions.index');
+    }
+}
