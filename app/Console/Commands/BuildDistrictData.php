@@ -92,7 +92,7 @@ class BuildDistrictData extends Command
         $zctaColumn = array_search('GEOID_ZCTA5_20', $header, true);
         $landColumn = array_search('AREALAND_PART', $header, true);
 
-        if ($districtColumn === null || $congress === null || $zctaColumn === false) {
+        if ($districtColumn === null || $zctaColumn === false) {
             $this->components->error("{$path} has no GEOID_CD…_20 and GEOID_ZCTA5_20 columns, so it is not a relationship file this command understands.");
 
             return self::FAILURE;
