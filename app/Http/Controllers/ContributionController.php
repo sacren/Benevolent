@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Donations\CalendarYearRecordkeeping;
 use App\Donations\Itemization;
 use App\Http\Requests\Donations\RecordContributionRequest;
 use App\Models\Contribution;
@@ -35,9 +36,10 @@ class ContributionController extends Controller
     use AuthorizesRequests;
 
     /**
-     * Every contribution, newest receipt first, each with its contributor and
-     * the cycle-to-date aggregate and itemization App\Donations\Itemization
-     * computes.
+     * Every contribution, newest receipt first, each with its contributor, the
+     * cycle-to-date aggregate and itemization App\Donations\Itemization
+     * computes, and the calendar-year aggregate and identification
+     * App\Donations\CalendarYearRecordkeeping computes.
      *
      * **Unpaginated, because the rule needs every row.** The aggregate for one
      * contribution depends on every earlier one from the same source in its
@@ -63,12 +65,22 @@ class ContributionController extends Controller
             'received_on' => $contribution->received_on->format('Y-m-d'),
         ])->all()));
 
+        $recordkeeping = CalendarYearRecordkeeping::of(array_values($contributions->map(fn (Contribution $contribution): array => [
+            'id' => $contribution->id,
+            'contributor_id' => $contribution->contributor_id,
+            'amount_cents' => $contribution->amount_cents,
+            'received_on' => $contribution->received_on->format('Y-m-d'),
+            'employer' => $contribution->contributor->employer,
+            'occupation' => $contribution->contributor->occupation,
+        ])->all()));
+
         return Inertia::render('contributions/Index', [
             'contributions' => $contributions->map(fn (Contribution $contribution): array => [
                 'id' => $contribution->id,
                 'amount_cents' => $contribution->amount_cents,
                 'received_on' => $contribution->received_on->format('Y-m-d'),
                 ...$itemization[$contribution->id],
+                ...$recordkeeping[$contribution->id],
                 'contributor' => [
                     'id' => $contribution->contributor->id,
                     'name' => $contribution->contributor->name,

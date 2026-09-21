@@ -138,6 +138,47 @@ test('the list shows each contribution with its contributor and its itemization'
         );
 });
 
+test('the list shows each contribution\'s calendar-year total, whether it must be identified, and whether its contributor lacks what that needs', function (): void {
+    $owner = User::factory()->owner()->create();
+    $casey = Contributor::factory()->create(['employer' => null, 'occupation' => 'Teacher']);
+    $dana = Contributor::factory()->create(['employer' => 'Riverside Hospital', 'occupation' => 'Nurse']);
+
+    // The rule's boundaries are proven in
+    // tests/Unit/Donations/CalendarYearRecordkeepingTest.php. Here the two
+    // totals are kept apart, so a page given the cycle's total fails. Casey:
+    // $150 on the 2026 general and $60 the day after, two cycles but one
+    // calendar year, so the second is over $200 and Casey has no employer.
+    // Dana: $250 on December 31 and $50 on January 1, one cycle but two
+    // calendar years, so the second starts again.
+    $caseyFirst = Contribution::factory()->for($casey)->create(['amount_cents' => 15000, 'received_on' => '2026-11-03']);
+    $caseySecond = Contribution::factory()->for($casey)->create(['amount_cents' => 6000, 'received_on' => '2026-11-04']);
+    $danaFirst = Contribution::factory()->for($dana)->create(['amount_cents' => 25000, 'received_on' => '2025-12-31']);
+    $danaSecond = Contribution::factory()->for($dana)->create(['amount_cents' => 5000, 'received_on' => '2026-01-01']);
+
+    $this->actingAs($owner)->get($this->campaignUrl('contributions'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('contributions/Index')
+            ->has('contributions', 4)
+            ->where('contributions.0.id', $caseySecond->getKey())
+            ->where('contributions.0.calendar_year_aggregate_cents', 21000)
+            ->where('contributions.0.identification_required', true)
+            ->where('contributions.0.identification_incomplete', true)
+            ->where('contributions.1.id', $caseyFirst->getKey())
+            ->where('contributions.1.calendar_year_aggregate_cents', 15000)
+            ->where('contributions.1.identification_required', false)
+            ->where('contributions.1.identification_incomplete', false)
+            ->where('contributions.2.id', $danaSecond->getKey())
+            ->where('contributions.2.calendar_year_aggregate_cents', 5000)
+            ->where('contributions.2.identification_required', false)
+            ->where('contributions.2.identification_incomplete', false)
+            ->where('contributions.3.id', $danaFirst->getKey())
+            ->where('contributions.3.calendar_year_aggregate_cents', 25000)
+            ->where('contributions.3.identification_required', true)
+            ->where('contributions.3.identification_incomplete', false)
+        );
+});
+
 test('the form offers the contributors already recorded, by name', function (): void {
     $owner = User::factory()->owner()->create();
     $zoe = Contributor::factory()->create(['name' => 'Zoe Later', 'mailing_address' => '1 Pine Road, Austin, TX 78701']);

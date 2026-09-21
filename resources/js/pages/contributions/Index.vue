@@ -58,9 +58,12 @@ defineOptions({
         -->
         <p class="max-w-3xl text-sm text-muted-foreground">
             Itemized means the contributor's total for the House election cycle,
-            this contribution included, is over $200. Contributions are added up
-            per contributor as recorded here, so a person recorded twice is
-            added up as two. This is arithmetic, not legal advice.
+            this contribution included, is over $200. Identify means their total
+            for the calendar year is over $200, so the records must give their
+            occupation and employer. The two totals part on January 1 and on
+            election day. Contributions are added up per contributor as recorded
+            here, so a person recorded twice is added up as two. This is
+            arithmetic, not legal advice.
         </p>
 
         <div
@@ -101,6 +104,15 @@ defineOptions({
                         </th>
                         <th scope="col" class="px-4 py-3 font-medium">
                             Itemized
+                        </th>
+                        <th
+                            scope="col"
+                            class="px-4 py-3 text-right font-medium"
+                        >
+                            Year to date
+                        </th>
+                        <th scope="col" class="px-4 py-3 font-medium">
+                            Identify
                         </th>
                     </tr>
                 </thead>
@@ -143,6 +155,34 @@ defineOptions({
                             :data-test="`contribution-itemized-${contribution.id}`"
                         >
                             {{ contribution.itemized ? 'Yes' : 'No' }}
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            {{
+                                money(
+                                    contribution.calendar_year_aggregate_cents,
+                                )
+                            }}
+                            <span class="text-muted-foreground"
+                                >({{
+                                    contribution.received_on.slice(0, 4)
+                                }})</span
+                            >
+                        </td>
+                        <td
+                            class="px-4 py-3"
+                            :data-test="`contribution-identification-${contribution.id}`"
+                        >
+                            {{
+                                contribution.identification_required
+                                    ? 'Yes'
+                                    : 'No'
+                            }}
+                            <div
+                                v-if="contribution.identification_incomplete"
+                                class="font-medium text-destructive"
+                            >
+                                Occupation or employer missing
+                            </div>
                         </td>
                     </tr>
                 </tbody>
