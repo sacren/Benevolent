@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Donations\FollowUpMethod;
 use App\Models\Contribution;
 use App\Models\Contributor;
+use App\Models\FollowUpRequest;
 use App\Models\Supporter;
 use App\Models\User;
 
@@ -59,4 +61,34 @@ test('erasing a supporter who also contributed removes what the supporter row br
         ->and(campaignColumnsHolding('41 Elm Street'))->toBe(['contributors.mailing_address']);
     $this->assertModelExists($contributor);
     $this->assertModelExists($contribution);
+});
+
+test('erasing a supporter who also contributed leaves a follow-up memorandum naming them, beside the contributor\'s record', function (): void {
+    // The homes of a person, redone by running a deletion and counting rows
+    // (D-113). A follow-up memorandum is free text an owner wrote about the
+    // contributor, so it can name them, and it is a record the committee keeps
+    // ("Committees must retain records of follow-up requests"). Erasing the
+    // supporter reaches neither the contributor nor the memorandum, and this
+    // pins that the memorandum is the one new home.
+    $supporter = Supporter::factory()->create([
+        'name' => 'Imogen Threadneedle',
+        'email' => 'imogen.threadneedle@example.test',
+    ]);
+    $contributor = Contributor::factory()->create(['name' => 'Imogen Threadneedle', 'employer' => null]);
+    $contribution = Contribution::factory()->for($contributor)->create(['amount_cents' => 25000]);
+    $request = FollowUpRequest::factory()->for($contribution)->create([
+        'method' => FollowUpMethod::Telephone,
+        'memo' => 'Called Imogen Threadneedle; employer to follow by mail.',
+    ]);
+
+    expect(campaignColumnsHolding('Imogen Threadneedle'))
+        ->toBe(['contributors.name', 'follow_up_requests.memo', 'supporters.name']);
+
+    $this->actingAs(User::factory()->owner()->create())
+        ->delete($this->campaignUrl('/supporters/'.$supporter->getKey()))
+        ->assertRedirect(route('supporters.index'));
+
+    expect(campaignColumnsHolding('imogen.threadneedle@example.test'))->toBe([])
+        ->and(campaignColumnsHolding('Imogen Threadneedle'))->toBe(['contributors.name', 'follow_up_requests.memo']);
+    $this->assertModelExists($request);
 });

@@ -3,7 +3,8 @@ import { Head, Link } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { create, index } from '@/routes/contributions';
-import type { Contribution } from '@/types';
+import { create as recordFollowUp } from '@/routes/contributions/follow-ups';
+import type { Contribution, FollowUpMethod, FollowUpStatus } from '@/types';
 
 defineProps<{
     contributions: Contribution[];
@@ -23,6 +24,19 @@ const dollars = new Intl.NumberFormat('en-US', {
 function money(cents: number): string {
     return dollars.format(cents / 100);
 }
+
+const followUpLabels: Record<FollowUpStatus, string> = {
+    not_owed: 'Not owed',
+    due: 'Due',
+    met: 'Met',
+    missed: 'Missed',
+};
+
+const methodLabels: Record<FollowUpMethod, string> = {
+    telephone: 'Telephone',
+    mail: 'Mail',
+    email: 'Email',
+};
 
 defineOptions({
     layout: {
@@ -62,8 +76,10 @@ defineOptions({
             for the calendar year is over $200, so the records must give their
             occupation and employer. The two totals part on January 1 and on
             election day. Contributions are added up per contributor as recorded
-            here, so a person recorded twice is added up as two. This is
-            arithmetic, not legal advice.
+            here, so a person recorded twice is added up as two. A contribution
+            whose occupation or employer is missing owes a follow-up request
+            within 30 days of receipt, and a mailed one needs a pre-addressed
+            envelope. This is arithmetic, not legal advice.
         </p>
 
         <div
@@ -113,6 +129,9 @@ defineOptions({
                         </th>
                         <th scope="col" class="px-4 py-3 font-medium">
                             Identify
+                        </th>
+                        <th scope="col" class="px-4 py-3 font-medium">
+                            Follow-up
                         </th>
                     </tr>
                 </thead>
@@ -183,6 +202,58 @@ defineOptions({
                             >
                                 Occupation or employer missing
                             </div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <div
+                                :data-test="`contribution-follow-up-${contribution.id}`"
+                                :class="
+                                    contribution.follow_up === 'missed'
+                                        ? 'font-medium text-destructive'
+                                        : ''
+                                "
+                            >
+                                {{ followUpLabels[contribution.follow_up] }}
+                            </div>
+                            <div
+                                v-if="contribution.follow_up_due_by !== null"
+                                class="whitespace-nowrap text-muted-foreground"
+                            >
+                                by {{ contribution.follow_up_due_by }}
+                            </div>
+                            <ul
+                                v-if="
+                                    contribution.follow_up_requests.length > 0
+                                "
+                                class="mt-1 space-y-1 text-muted-foreground"
+                            >
+                                <li
+                                    v-for="request in contribution.follow_up_requests"
+                                    :key="request.id"
+                                >
+                                    {{ request.requested_on }},
+                                    {{ methodLabels[request.method] }}
+                                    <template
+                                        v-if="
+                                            request.envelope_enclosed === false
+                                        "
+                                        >, no envelope</template
+                                    >:
+                                    {{
+                                        request.meets_rule
+                                            ? 'meets the rule'
+                                            : 'does not meet the rule'
+                                    }}
+                                    <div v-if="request.memo !== null">
+                                        {{ request.memo }}
+                                    </div>
+                                </li>
+                            </ul>
+                            <Link
+                                v-if="contribution.follow_up !== 'not_owed'"
+                                :href="recordFollowUp(contribution.id)"
+                                class="text-sm underline underline-offset-4"
+                                >Record a request</Link
+                            >
                         </td>
                     </tr>
                 </tbody>

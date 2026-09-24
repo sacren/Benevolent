@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\BlastController;
 use App\Http\Controllers\ContributionController;
+use App\Http\Controllers\FollowUpRequestController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OperatorController;
 use App\Http\Controllers\OperatorInvitationController;
@@ -155,6 +156,13 @@ Route::middleware('tenant')->group(function (): void {
         Route::get('contributions', [ContributionController::class, 'index'])->name('contributions.index');
         Route::get('contributions/create', [ContributionController::class, 'create'])->name('contributions.create');
         Route::post('contributions', [ContributionController::class, 'store'])->name('contributions.store');
+
+        // Recording a best-efforts follow-up request made for a contribution
+        // (D-113), the first donations route addressed by a contribution's id.
+        // The id restarts at 1 in every campaign, so which contribution it
+        // names is the Host header's to say, as for a blast.
+        Route::get('contributions/{contribution}/follow-ups/create', [FollowUpRequestController::class, 'create'])->name('contributions.follow-ups.create');
+        Route::post('contributions/{contribution}/follow-ups', [FollowUpRequestController::class, 'store'])->name('contributions.follow-ups.store');
     });
 
     /*

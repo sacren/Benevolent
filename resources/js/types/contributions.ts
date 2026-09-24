@@ -19,7 +19,8 @@ export type ContributionSource = {
  * $200. Beside it, the calendar-year-to-date aggregate, whether the records
  * must identify the contribution by occupation and employer, and whether its
  * contributor lacks either while they must (D-111), as
- * App\Donations\CalendarYearRecordkeeping computes them. Amounts are whole
+ * App\Donations\CalendarYearRecordkeeping computes them, and its best-efforts
+ * follow-up with the requests recorded for it (D-113). Amounts are whole
  * cents.
  */
 export type Contribution = {
@@ -32,7 +33,47 @@ export type Contribution = {
     calendar_year_aggregate_cents: number;
     identification_required: boolean;
     identification_incomplete: boolean;
+    follow_up_due_by: string | null;
+    follow_up: FollowUpStatus;
+    follow_up_requests: FollowUpRecord[];
     contributor: ContributionSource;
+};
+
+/** How a best-efforts follow-up request was made: the fec.gov page's three ways. */
+export type FollowUpMethod = 'telephone' | 'mail' | 'email';
+
+/**
+ * Whether a contribution's best-efforts follow-up is owed and met (D-113), as
+ * App\Donations\BestEffortsFollowUp computes it: `not_owed` when it needs
+ * none, `met` when a request met the rule, otherwise `due` through the due
+ * date and `missed` after it.
+ */
+export type FollowUpStatus = 'not_owed' | 'due' | 'met' | 'missed';
+
+/**
+ * A follow-up request recorded for a contribution, and whether it met the
+ * rule: made within 30 days of receipt and, if mailed, with a pre-addressed
+ * envelope. `envelope_enclosed` is null for a request not mailed.
+ */
+export type FollowUpRecord = {
+    id: number;
+    requested_on: string;
+    method: FollowUpMethod;
+    envelope_enclosed: boolean | null;
+    memo: string | null;
+    meets_rule: boolean;
+};
+
+/**
+ * The contribution the follow-up form names. `follow_up_due_by` is null when
+ * it owes no follow-up, which the form says and the server refuses.
+ */
+export type FollowUpSubject = {
+    id: number;
+    amount_cents: number;
+    received_on: string;
+    contributor_name: string;
+    follow_up_due_by: string | null;
 };
 
 /** A contributor the form offers, with the address that tells two of one name apart. */

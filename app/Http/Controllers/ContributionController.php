@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Donations\BestEffortsFollowUp;
 use App\Donations\CalendarYearRecordkeeping;
 use App\Donations\Itemization;
 use App\Http\Requests\Donations\RecordContributionRequest;
 use App\Models\Contribution;
 use App\Models\Contributor;
+use App\Models\FollowUpRequest;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -39,7 +41,10 @@ class ContributionController extends Controller
      * Every contribution, newest receipt first, each with its contributor, the
      * cycle-to-date aggregate and itemization App\Donations\Itemization
      * computes, and the calendar-year aggregate and identification
-     * App\Donations\CalendarYearRecordkeeping computes.
+     * App\Donations\CalendarYearRecordkeeping computes, and the best-efforts
+     * follow-up App\Donations\BestEffortsFollowUp computes from that
+     * identification and the requests recorded, in the order they were made
+     * (D-113).
      *
      * **Unpaginated, because the rule needs every row.** The aggregate for one
      * contribution depends on every earlier one from the same source in its
@@ -53,7 +58,7 @@ class ContributionController extends Controller
         $this->authorize('viewAny', Contribution::class);
 
         $contributions = Contribution::query()
-            ->with('contributor')
+            ->with(['contributor', 'followUpRequests' => fn ($requests) => $requests->orderBy('requested_on')->orderBy('id')])
             ->orderByDesc('received_on')
             ->orderByDesc('id')
             ->get();
@@ -65,30 +70,50 @@ class ContributionController extends Controller
             'received_on' => $contribution->received_on->format('Y-m-d'),
         ])->all()));
 
-        $recordkeeping = CalendarYearRecordkeeping::of(array_values($contributions->map(fn (Contribution $contribution): array => [
-            'id' => $contribution->id,
-            'contributor_id' => $contribution->contributor_id,
-            'amount_cents' => $contribution->amount_cents,
-            'received_on' => $contribution->received_on->format('Y-m-d'),
-            'employer' => $contribution->contributor->employer,
-            'occupation' => $contribution->contributor->occupation,
-        ])->all()));
+        $recordkeeping = CalendarYearRecordkeeping::of(array_values($contributions->map(
+            fn (Contribution $contribution): array => $contribution->recordkeepingInput(),
+        )->all()));
+
+        $today = now()->format('Y-m-d');
 
         return Inertia::render('contributions/Index', [
-            'contributions' => $contributions->map(fn (Contribution $contribution): array => [
-                'id' => $contribution->id,
-                'amount_cents' => $contribution->amount_cents,
-                'received_on' => $contribution->received_on->format('Y-m-d'),
-                ...$itemization[$contribution->id],
-                ...$recordkeeping[$contribution->id],
-                'contributor' => [
-                    'id' => $contribution->contributor->id,
-                    'name' => $contribution->contributor->name,
-                    'mailing_address' => $contribution->contributor->mailing_address,
-                    'employer' => $contribution->contributor->employer,
-                    'occupation' => $contribution->contributor->occupation,
-                ],
-            ])->values()->all(),
+            'contributions' => $contributions->map(function (Contribution $contribution) use ($itemization, $recordkeeping, $today): array {
+                $followUp = BestEffortsFollowUp::of(
+                    $contribution->received_on->format('Y-m-d'),
+                    $recordkeeping[$contribution->id]['identification_incomplete'],
+                    array_values($contribution->followUpRequests->map(fn (FollowUpRequest $request): array => [
+                        'requested_on' => $request->requested_on->format('Y-m-d'),
+                        'method' => $request->method,
+                        'envelope_enclosed' => $request->envelope_enclosed,
+                    ])->all()),
+                    $today,
+                );
+
+                return [
+                    'id' => $contribution->id,
+                    'amount_cents' => $contribution->amount_cents,
+                    'received_on' => $contribution->received_on->format('Y-m-d'),
+                    ...$itemization[$contribution->id],
+                    ...$recordkeeping[$contribution->id],
+                    'follow_up_due_by' => $followUp['follow_up_due_by'],
+                    'follow_up' => $followUp['follow_up'],
+                    'follow_up_requests' => array_values($contribution->followUpRequests->values()->map(fn (FollowUpRequest $request, int $index): array => [
+                        'id' => $request->id,
+                        'requested_on' => $request->requested_on->format('Y-m-d'),
+                        'method' => $request->method->value,
+                        'envelope_enclosed' => $request->envelope_enclosed,
+                        'memo' => $request->memo,
+                        'meets_rule' => $followUp['requests_meeting_the_rule'][$index],
+                    ])->all()),
+                    'contributor' => [
+                        'id' => $contribution->contributor->id,
+                        'name' => $contribution->contributor->name,
+                        'mailing_address' => $contribution->contributor->mailing_address,
+                        'employer' => $contribution->contributor->employer,
+                        'occupation' => $contribution->contributor->occupation,
+                    ],
+                ];
+            })->values()->all(),
         ]);
     }
 
