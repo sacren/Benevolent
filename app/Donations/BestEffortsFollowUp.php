@@ -64,7 +64,7 @@ final class BestEffortsFollowUp
             ];
         }
 
-        $dueBy = new DateTimeImmutable($receivedOn)->modify('+'.self::DAYS.' days')->format('Y-m-d');
+        $dueBy = (new DateTimeImmutable($receivedOn))->modify('+'.self::DAYS.' days')->format('Y-m-d');
 
         $meeting = array_map(
             fn (array $request): bool => $request['requested_on'] <= $dueBy
