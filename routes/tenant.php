@@ -8,6 +8,7 @@ use App\Http\Controllers\FollowUpRequestController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OperatorController;
 use App\Http\Controllers\OperatorInvitationController;
+use App\Http\Controllers\ReportFilingController;
 use App\Http\Controllers\SegmentController;
 use App\Http\Controllers\SupporterController;
 use App\Http\Controllers\SupporterImportController;
@@ -163,6 +164,14 @@ Route::middleware('tenant')->group(function (): void {
         // names is the Host header's to say, as for a blast.
         Route::get('contributions/{contribution}/follow-ups/create', [FollowUpRequestController::class, 'create'])->name('contributions.follow-ups.create');
         Route::post('contributions/{contribution}/follow-ups', [FollowUpRequestController::class, 'store'])->name('contributions.follow-ups.store');
+
+        // The reports the campaign filed, and recording one (D-116): what
+        // makes a contributor's erasure computable. Authority is settled by
+        // ReportFilingPolicy inside the controller. No edit or delete route:
+        // the record axis records what happened.
+        Route::get('report-filings', [ReportFilingController::class, 'index'])->name('report-filings.index');
+        Route::get('report-filings/create', [ReportFilingController::class, 'create'])->name('report-filings.create');
+        Route::post('report-filings', [ReportFilingController::class, 'store'])->name('report-filings.store');
     });
 
     /*

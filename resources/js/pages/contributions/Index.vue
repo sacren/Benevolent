@@ -4,6 +4,7 @@ import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { create, index } from '@/routes/contributions';
 import { create as recordFollowUp } from '@/routes/contributions/follow-ups';
+import { index as reportFilings } from '@/routes/report-filings';
 import type { Contribution, FollowUpMethod, FollowUpStatus } from '@/types';
 
 defineProps<{
@@ -59,9 +60,14 @@ defineOptions({
                 "
             />
 
-            <Button as-child>
-                <Link :href="create()">Record a contribution</Link>
-            </Button>
+            <div class="flex flex-wrap items-center gap-3">
+                <Button as-child variant="outline">
+                    <Link :href="reportFilings()">Report filings</Link>
+                </Button>
+                <Button as-child>
+                    <Link :href="create()">Record a contribution</Link>
+                </Button>
+            </div>
         </div>
 
         <!--
