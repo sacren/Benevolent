@@ -1,3 +1,5 @@
+import type { ReportType } from './report-filings';
+
 /**
  * A contributor as the contributions list shows them: the disclosures fec.gov
  * lists for an itemized contribution from an individual (D-101). A null
@@ -10,6 +12,25 @@ export type ContributionSource = {
     mailing_address: string;
     employer: string | null;
     occupation: string | null;
+    retention: ContributorRetention;
+};
+
+/**
+ * How long a contributor's records are kept, as App\Donations\RecordRetention
+ * computes it from every contribution and the recorded filings: through the
+ * third anniversary of the latest covering report's filing date, `kept_by`,
+ * and erasable the day after (deferral 37). Both null when no recorded report
+ * covers any contribution yet; `erasable` is false while any contribution is
+ * uncovered.
+ */
+export type ContributorRetention = {
+    kept_through: string | null;
+    kept_by: {
+        report_type: ReportType;
+        close_of_books: string;
+        filed_on: string;
+    } | null;
+    erasable: boolean;
 };
 
 /**

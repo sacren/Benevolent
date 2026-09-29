@@ -133,6 +133,10 @@ test('the list shows each contribution with its contributor and its itemization'
                 'mailing_address' => '9 Oak Lane, Boise, ID 83702',
                 'employer' => null,
                 'occupation' => 'Retired',
+                // No filing recorded, so nothing covers the contribution and
+                // the contributor is kept (ContributorErasureTest owns the
+                // rule's cases).
+                'retention' => ['kept_through' => null, 'kept_by' => null, 'erasable' => false],
             ])
             ->where('contributions.2.contributor.name', 'Blake Source')
         );

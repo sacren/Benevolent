@@ -34,8 +34,8 @@ enum Permission: string
      * someone who can decide its roster without every operator being able to.
      * It was the *only* thing separating the two roles until the supporter
      * module arrived; ExportSupporters and DeleteSupporters below are the
-     * second and third, SendBlasts the fourth, and RecordContributions the
-     * fifth. (A count in prose is a claim
+     * second and third, SendBlasts the fourth, RecordContributions the fifth,
+     * and EraseContributors the sixth. (A count in prose is a claim
      * nothing runs, so it rots — this one is kept current in the same edit that
      * moves it, which is the only discipline that works.)
      */
@@ -194,4 +194,23 @@ enum Permission: string
      * plausible one -- which would split recording from reading.
      */
     case RecordContributions = 'record-contributions';
+
+    /**
+     * Erase a contributor whose records are no longer required: the
+     * contributor, every contribution and every follow-up request, deleted
+     * (D-118) by an owner's explicit act (D-119), and only once
+     * App\Donations\RecordRetention says the three years have passed.
+     *
+     * Owner-only, beside DeleteSupporters and for its reason at full strength:
+     * nothing brings the rows back, and the campaign keeps no history of the
+     * amounts. It is a case of its own rather than RecordContributions because
+     * the act is the opposite of recording, and a role that enters the money
+     * as it arrives -- RecordContributions' own trigger -- is not thereby a
+     * role that may delete it.
+     *
+     * Trigger to revisit: the first campaign where erasure is routine enough
+     * that an Owner is its bottleneck, which is also when D-119's schedule
+     * would be reopened.
+     */
+    case EraseContributors = 'erase-contributors';
 }

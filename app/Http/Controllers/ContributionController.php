@@ -11,6 +11,7 @@ use App\Http\Requests\Donations\RecordContributionRequest;
 use App\Models\Contribution;
 use App\Models\Contributor;
 use App\Models\FollowUpRequest;
+use App\Models\ReportFiling;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -58,7 +59,7 @@ class ContributionController extends Controller
         $this->authorize('viewAny', Contribution::class);
 
         $contributions = Contribution::query()
-            ->with(['contributor', 'followUpRequests' => fn ($requests) => $requests->orderBy('requested_on')->orderBy('id')])
+            ->with(['contributor.contributions', 'followUpRequests' => fn ($requests) => $requests->orderBy('requested_on')->orderBy('id')])
             ->orderByDesc('received_on')
             ->orderByDesc('id')
             ->get();
@@ -76,8 +77,23 @@ class ContributionController extends Controller
 
         $today = now()->format('Y-m-d');
 
+        $filings = array_values(ReportFiling::query()->get()->all());
+        $retention = [];
+        foreach ($contributions->pluck('contributor')->unique('id') as $contributor) {
+            $rule = $contributor->retention($filings, $today);
+            $retention[$contributor->id] = [
+                'kept_through' => $rule['kept_through'],
+                'kept_by' => $rule['kept_by'] === null ? null : [
+                    'report_type' => $rule['kept_by']->report_type->value,
+                    'close_of_books' => $rule['kept_by']->close_of_books->format('Y-m-d'),
+                    'filed_on' => $rule['kept_by']->filed_on->format('Y-m-d'),
+                ],
+                'erasable' => $rule['erasable'],
+            ];
+        }
+
         return Inertia::render('contributions/Index', [
-            'contributions' => $contributions->map(function (Contribution $contribution) use ($itemization, $recordkeeping, $today): array {
+            'contributions' => $contributions->map(function (Contribution $contribution) use ($itemization, $recordkeeping, $retention, $today): array {
                 $followUp = BestEffortsFollowUp::of(
                     $contribution->received_on->format('Y-m-d'),
                     $recordkeeping[$contribution->id]['identification_incomplete'],
@@ -111,6 +127,7 @@ class ContributionController extends Controller
                         'mailing_address' => $contribution->contributor->mailing_address,
                         'employer' => $contribution->contributor->employer,
                         'occupation' => $contribution->contributor->occupation,
+                        'retention' => $retention[$contribution->contributor_id],
                     ],
                 ];
             })->values()->all(),

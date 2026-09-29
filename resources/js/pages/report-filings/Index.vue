@@ -2,8 +2,9 @@
 import { Head, Link } from '@inertiajs/vue3';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
+import { reportTypeLabels as labels } from '@/lib/reportTypes';
 import { create, index } from '@/routes/report-filings';
-import type { ReportFiling, ReportType } from '@/types';
+import type { ReportFiling } from '@/types';
 
 defineProps<{
     filings: ReportFiling[];
@@ -14,15 +15,6 @@ defineProps<{
  * the period it covers. Shown only to operators who may record contributions
  * -- ReportFilingPolicy refuses the request otherwise.
  */
-
-const labels: Record<ReportType, string> = {
-    april_quarterly: 'April quarterly',
-    july_quarterly: 'July quarterly',
-    october_quarterly: 'October quarterly',
-    year_end: 'Year-end',
-    pre_election: 'Pre-election',
-    post_general: 'Post-general',
-};
 
 defineOptions({
     layout: {

@@ -70,6 +70,7 @@ enum OperatorRole: string
                 Permission::EditBlasts,
                 Permission::SendBlasts,
                 Permission::RecordContributions,
+                Permission::EraseContributors,
             ],
             self::Staff => [
                 Permission::ViewSupporters,

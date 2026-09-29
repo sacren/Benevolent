@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\BlastController;
 use App\Http\Controllers\ContributionController;
+use App\Http\Controllers\ContributorController;
 use App\Http\Controllers\FollowUpRequestController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OperatorController;
@@ -152,8 +153,8 @@ Route::middleware('tenant')->group(function (): void {
         // The money the campaign received, and recording it (D-101). Authority
         // is settled by ContributionPolicy inside the controller, for the
         // reason every route above carries no `can:` middleware. No edit or
-        // delete route: D-101 leaves both out, and D-103 keeps a contributor
-        // with contributions from being deleted at all.
+        // delete route for a contribution: D-101 leaves both out. A
+        // contribution goes only with its contributor's erasure, below.
         Route::get('contributions', [ContributionController::class, 'index'])->name('contributions.index');
         Route::get('contributions/create', [ContributionController::class, 'create'])->name('contributions.create');
         Route::post('contributions', [ContributionController::class, 'store'])->name('contributions.store');
@@ -172,6 +173,12 @@ Route::middleware('tenant')->group(function (): void {
         Route::get('report-filings', [ReportFilingController::class, 'index'])->name('report-filings.index');
         Route::get('report-filings/create', [ReportFilingController::class, 'create'])->name('report-filings.create');
         Route::post('report-filings', [ReportFilingController::class, 'store'])->name('report-filings.store');
+
+        // Erasing a contributor once their records are no longer required
+        // (deferral 37): the rows deleted (D-118) by an owner's act (D-119).
+        // Authority is settled by ContributorPolicy, erasability by
+        // App\Donations\RecordRetention, both inside the controller.
+        Route::delete('contributors/{contributor}', [ContributorController::class, 'destroy'])->name('contributors.destroy');
     });
 
     /*

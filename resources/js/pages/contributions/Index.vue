@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Form, Head, Link } from '@inertiajs/vue3';
+import ContributorController from '@/actions/App/Http/Controllers/ContributorController';
 import Heading from '@/components/Heading.vue';
+import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import { usePermissions } from '@/composables/usePermissions';
+import { reportTypeLabels } from '@/lib/reportTypes';
 import { create, index } from '@/routes/contributions';
 import { create as recordFollowUp } from '@/routes/contributions/follow-ups';
 import { index as reportFilings } from '@/routes/report-filings';
@@ -16,6 +20,8 @@ defineProps<{
  * record it -- ContributionPolicy refuses the request otherwise -- so nothing
  * here is hidden behind a permission check.
  */
+
+const { can } = usePermissions();
 
 const dollars = new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -165,6 +171,84 @@ defineOptions({
                                     'employer not given'
                                 }}
                             </div>
+                            <!--
+                                How long the records are kept (deferral 37),
+                                from every contribution of this contributor,
+                                so it reads the same on each of their rows.
+                            -->
+                            <div
+                                class="text-muted-foreground"
+                                :data-test="`contributor-retention-${contribution.id}`"
+                            >
+                                <template
+                                    v-if="
+                                        contribution.contributor.retention
+                                            .kept_by === null
+                                    "
+                                    >Kept: no recorded report covers it
+                                    yet</template
+                                >
+                                <template
+                                    v-else-if="
+                                        contribution.contributor.retention
+                                            .erasable
+                                    "
+                                    >No longer required: kept through
+                                    {{
+                                        contribution.contributor.retention
+                                            .kept_through
+                                    }}</template
+                                >
+                                <template v-else
+                                    >Kept through
+                                    {{
+                                        contribution.contributor.retention
+                                            .kept_through
+                                    }}, by the
+                                    {{
+                                        reportTypeLabels[
+                                            contribution.contributor.retention
+                                                .kept_by.report_type
+                                        ]
+                                    }}
+                                    report filed
+                                    {{
+                                        contribution.contributor.retention
+                                            .kept_by.filed_on
+                                    }}</template
+                                >
+                            </div>
+                            <!--
+                                Offered only once the records are no longer
+                                required, and only to an operator who may
+                                erase; ContributorController refuses either
+                                way. Erasing deletes the contributor with
+                                every contribution and follow-up (D-118).
+                            -->
+                            <Form
+                                v-if="
+                                    contribution.contributor.retention
+                                        .erasable && can('erase-contributors')
+                                "
+                                v-bind="
+                                    ContributorController.destroy.form(
+                                        contribution.contributor.id,
+                                    )
+                                "
+                                v-slot="{ processing, errors }"
+                                :options="{ preserveScroll: true }"
+                            >
+                                <button
+                                    type="submit"
+                                    :disabled="processing"
+                                    class="text-sm text-destructive underline underline-offset-4 disabled:opacity-50"
+                                    :data-test="`erase-contributor-${contribution.id}`"
+                                >
+                                    Erase this contributor and every
+                                    contribution
+                                </button>
+                                <InputError :message="errors.contributor" />
+                            </Form>
                         </td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
                             {{ money(contribution.amount_cents) }}
