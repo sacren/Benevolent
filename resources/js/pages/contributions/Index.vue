@@ -45,6 +45,22 @@ const methodLabels: Record<FollowUpMethod, string> = {
     email: 'Email',
 };
 
+/**
+ * One follow-up request as a line of text. Built here rather than in the
+ * template, where the line breaks between its parts print as stray spaces
+ * before the punctuation.
+ */
+function describeFollowUp(
+    request: Contribution['follow_up_requests'][number],
+): string {
+    const envelope = request.envelope_enclosed === false ? ', no envelope' : '';
+    const verdict = request.meets_rule
+        ? 'meets the rule'
+        : 'does not meet the rule';
+
+    return `${request.requested_on}, ${methodLabels[request.method]}${envelope}: ${verdict}`;
+}
+
 defineOptions({
     layout: {
         breadcrumbs: [{ title: 'Contributions', href: index() }],
@@ -320,19 +336,7 @@ defineOptions({
                                     v-for="request in contribution.follow_up_requests"
                                     :key="request.id"
                                 >
-                                    {{ request.requested_on }},
-                                    {{ methodLabels[request.method] }}
-                                    <template
-                                        v-if="
-                                            request.envelope_enclosed === false
-                                        "
-                                        >, no envelope</template
-                                    >:
-                                    {{
-                                        request.meets_rule
-                                            ? 'meets the rule'
-                                            : 'does not meet the rule'
-                                    }}
+                                    {{ describeFollowUp(request) }}
                                     <div v-if="request.memo !== null">
                                         {{ request.memo }}
                                     </div>

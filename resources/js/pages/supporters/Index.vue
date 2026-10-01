@@ -137,7 +137,7 @@ defineOptions({
                 "
             />
 
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3">
                 <!--
                     A plain anchor, not a <Link>, and not by oversight: an
                     Inertia visit is an XHR expecting a JSON page object, and

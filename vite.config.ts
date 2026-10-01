@@ -15,6 +15,12 @@ export default defineConfig({
                 bunny('Instrument Sans', {
                     weights: [400, 500, 600],
                 }),
+                // The landing page's face. Not preloaded, because @fonts puts
+                // preloads on every page and only that one uses it.
+                bunny('Libre Franklin', {
+                    weights: [400, 600, 900],
+                    preload: false,
+                }),
             ],
         }),
         inertia(),
