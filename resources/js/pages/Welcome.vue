@@ -9,10 +9,16 @@ import '../../css/landing.css';
 
 const repository = 'https://github.com/sacren/Benevolent';
 
-const { resolvedAppearance, updateAppearance } = useAppearance();
+const { updateAppearance } = useAppearance();
 
+/**
+ * Asks the page which theme it shows, as the button's word does in CSS, so the
+ * two agree even after the system changes theme while the page is open.
+ */
 function toggleTheme(): void {
-    updateAppearance(resolvedAppearance.value === 'dark' ? 'light' : 'dark');
+    const isDark = document.documentElement.classList.contains('dark');
+
+    updateAppearance(isDark ? 'light' : 'dark');
 }
 </script>
 
@@ -40,12 +46,15 @@ function toggleTheme(): void {
                     >
                     <button
                         type="button"
-                        aria-label="Dark mode"
-                        :aria-pressed="resolvedAppearance === 'dark'"
                         data-test="landing-theme"
                         @click="toggleTheme"
                     >
-                        Dark
+                        <span class="in-light"
+                            >Dark<span class="sr-only"> mode</span></span
+                        >
+                        <span class="in-dark"
+                            >Light<span class="sr-only"> mode</span></span
+                        >
                     </button>
                 </header>
                 <main id="main">

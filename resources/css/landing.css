@@ -157,15 +157,17 @@ html.dark:has(.landing) {
         font-size: 18px;
         line-height: 1.5;
     }
+    /* One column as wide as its longest button, so the buttons match. */
     .actions {
-        display: flex;
-        flex-wrap: wrap;
+        display: grid;
+        width: max-content;
         gap: 12px;
         margin-top: 20px;
     }
     .button {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         min-height: 48px;
         padding: 0 20px;
         border: 2px solid var(--ink);
@@ -302,8 +304,6 @@ html.dark:has(.landing) {
         stroke-width: 5.4;
         stroke-linecap: round;
         stroke-linejoin: round;
-        stroke-dasharray: 1;
-        stroke-dashoffset: 0;
     }
     .note {
         margin: 0;
@@ -462,29 +462,5 @@ html.dark:has(.landing) {
         header button {
             font-size: 14px;
         }
-    }
-    @media (prefers-reduced-motion: no-preference) {
-        @supports (animation-timeline: view()) {
-            .oval path {
-                animation: landing-mark linear both;
-                animation-timeline: view();
-                animation-range: entry 60% cover 34%;
-            }
-        }
-    }
-    @media print {
-        .oval path {
-            animation: none;
-        }
-    }
-}
-
-/* The pen filling the oval as its answer scrolls into view. */
-@keyframes landing-mark {
-    from {
-        stroke-dashoffset: 1;
-    }
-    to {
-        stroke-dashoffset: 0;
     }
 }

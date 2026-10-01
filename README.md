@@ -33,8 +33,8 @@ Campaign data often looks more certain than it is, and acting on the wrong readi
 │ central database  │                      ┌───────────────┐          ┌───────────────┐
 │ campaigns, hosts, │                      │ campaign one  │          │ campaign two  │
 │ sessions, jobs,   │                      │ its operators,│          │ the same      │
-│ message id →      │                      │ supporters,   │          │ tables, none  │
-│ campaign          │                      │ blasts, money │          │ of the rows   │
+│ which campaign    │                      │ supporters,   │          │ tables, none  │
+│ sent each message │                      │ blasts, money │          │ of the rows   │
 └───────────────────┘                      └───────────────┘          └───────────────┘
 ```
 

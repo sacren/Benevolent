@@ -35,6 +35,15 @@ test('a visitor sees the app\'s screens in either theme and is led to where camp
         )
         JS;
 
+    // The button names the theme it leads to. It holds both words and shows one,
+    // so this reads only what is displayed.
+    $themeButtonReads = <<<'JS'
+        [...document.querySelectorAll('[data-test="landing-theme"] > span')]
+            .filter((word) => word.offsetWidth > 0)
+            .map((word) => word.textContent)
+            .join()
+        JS;
+
     $page = visit('/')->on()->mobile()->inLightMode();
 
     $page
@@ -43,11 +52,11 @@ test('a visitor sees the app\'s screens in either theme and is led to where camp
         ->assertMissing('[data-test="sidebar-menu-button"]')
         ->assertScript($firstScreenLoads('light'))
         ->assertScript($nothingIsCutOff)
-        ->assertAttribute('[data-test="landing-theme"]', 'aria-pressed', 'false');
+        ->assertScript($themeButtonReads, 'Dark mode');
 
     $page
         ->click('[data-test="landing-theme"]')
-        ->assertAttribute('[data-test="landing-theme"]', 'aria-pressed', 'true')
+        ->assertScript($themeButtonReads, 'Light mode')
         ->assertScript($firstScreenLoads('dark'))
         ->assertScript("document.querySelector('.in-light img').offsetWidth", 0);
 
