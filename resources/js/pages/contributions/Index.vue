@@ -102,12 +102,15 @@ defineOptions({
             Itemized means the contributor's total for the House election cycle,
             this contribution included, is over $200. Identify means their total
             for the calendar year is over $200, so the records must give their
-            occupation and employer. The two totals part on January 1 and on
-            election day. Contributions are added up per contributor as recorded
-            here, so a person recorded twice is added up as two. A contribution
-            whose occupation or employer is missing owes a follow-up request
-            within 30 days of receipt, and a mailed one needs a pre-addressed
-            envelope. This is arithmetic, not legal advice.
+            occupation and employer. Contributions are added up per contributor
+            as recorded here, so a person recorded twice is added up as two. An
+            itemized contribution whose occupation or employer is missing owes a
+            follow-up request within 30 days of receipt, and a mailed one needs
+            a pre-addressed envelope. The follow-up goes by the election cycle
+            and Identify by the calendar year. The two totals part on January 1
+            and the day after election day, so a contribution can owe a
+            follow-up without having to be identified, or the reverse. This is
+            arithmetic, not legal advice.
         </p>
 
         <div

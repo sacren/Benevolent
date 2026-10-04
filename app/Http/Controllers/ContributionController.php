@@ -43,9 +43,10 @@ class ContributionController extends Controller
      * cycle-to-date aggregate and itemization App\Donations\Itemization
      * computes, and the calendar-year aggregate and identification
      * App\Donations\CalendarYearRecordkeeping computes, and the best-efforts
-     * follow-up App\Donations\BestEffortsFollowUp computes from that
-     * identification and the requests recorded, in the order they were made
-     * (D-113).
+     * follow-up App\Donations\BestEffortsFollowUp computes from
+     * Contribution::owesFollowUp() and the requests recorded, in the order
+     * they were made (D-113). The follow-up is owed by the election-cycle
+     * total, not by the calendar-year identification beside it (D-122).
      *
      * **Unpaginated, because the rule needs every row.** The aggregate for one
      * contribution depends on every earlier one from the same source in its
@@ -64,12 +65,9 @@ class ContributionController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $itemization = Itemization::of(array_values($contributions->map(fn (Contribution $contribution): array => [
-            'id' => $contribution->id,
-            'contributor_id' => $contribution->contributor_id,
-            'amount_cents' => $contribution->amount_cents,
-            'received_on' => $contribution->received_on->format('Y-m-d'),
-        ])->all()));
+        $itemization = Itemization::of(array_values($contributions->map(
+            fn (Contribution $contribution): array => $contribution->itemizationInput(),
+        )->all()));
 
         $recordkeeping = CalendarYearRecordkeeping::of(array_values($contributions->map(
             fn (Contribution $contribution): array => $contribution->recordkeepingInput(),
@@ -96,7 +94,7 @@ class ContributionController extends Controller
             'contributions' => $contributions->map(function (Contribution $contribution) use ($itemization, $recordkeeping, $retention, $today): array {
                 $followUp = BestEffortsFollowUp::of(
                     $contribution->received_on->format('Y-m-d'),
-                    $recordkeeping[$contribution->id]['identification_incomplete'],
+                    $contribution->owesFollowUp(),
                     array_values($contribution->followUpRequests->map(fn (FollowUpRequest $request): array => [
                         'requested_on' => $request->requested_on->format('Y-m-d'),
                         'method' => $request->method,

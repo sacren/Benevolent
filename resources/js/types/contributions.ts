@@ -41,8 +41,10 @@ export type ContributorRetention = {
  * must identify the contribution by occupation and employer, and whether its
  * contributor lacks either while they must (D-111), as
  * App\Donations\CalendarYearRecordkeeping computes them, and its best-efforts
- * follow-up with the requests recorded for it (D-113). Amounts are whole
- * cents.
+ * follow-up with the requests recorded for it (D-113). The follow-up goes by
+ * the election-cycle aggregate, not the calendar year's, so it and
+ * `identification_incomplete` can disagree either way (D-122). Amounts are
+ * whole cents.
  */
 export type Contribution = {
     id: number;
@@ -65,9 +67,10 @@ export type FollowUpMethod = 'telephone' | 'mail' | 'email';
 
 /**
  * Whether a contribution's best-efforts follow-up is owed and met (D-113), as
- * App\Donations\BestEffortsFollowUp computes it: `not_owed` when it needs
- * none, `met` when a request met the rule, otherwise `due` through the due
- * date and `missed` after it.
+ * App\Donations\BestEffortsFollowUp computes it: `not_owed` unless the
+ * contributor's election-cycle total is over $200 and their occupation or
+ * employer is missing (D-122), `met` when a request met the rule, otherwise
+ * `due` through the due date and `missed` after it.
  */
 export type FollowUpStatus = 'not_owed' | 'due' | 'met' | 'missed';
 

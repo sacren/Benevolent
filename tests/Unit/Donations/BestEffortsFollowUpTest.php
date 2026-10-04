@@ -13,9 +13,10 @@ use App\Donations\FollowUpMethod;
  * contribution"; "Mailed requests must be accompanied by a pre-addressed
  * envelope for the response"
  * (https://www.fec.gov/help-candidates-and-committees/best-efforts-document-receipts/,
- * read 2026-12-15). Whether a contribution owes one is the flag
- * App\Donations\CalendarYearRecordkeeping already computes, so it arrives here
- * as a boolean.
+ * section "Requirements for all committees", read 2026-12-15). Whether a
+ * contribution owes one is App\Models\Contribution::owesFollowUp()'s question,
+ * answered from the election-cycle total (D-122) and proven in
+ * tests/Campaign/FollowUpRecordingTest.php, so it arrives here as a boolean.
  *
  * The rule discriminates on five things, and every one has a fixture on each
  * side: owed against not owed, the thirtieth day against the thirty-first (for

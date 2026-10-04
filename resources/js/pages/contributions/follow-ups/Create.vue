@@ -72,8 +72,9 @@ defineOptions({
                 it. This is arithmetic, not legal advice.
             </template>
             <template v-else>
-                This contribution owes no follow-up request: it needs no
-                occupation or employer, or its contributor gave both.
+                This contribution owes no follow-up request: its contributor's
+                total for the House election cycle is not over $200, or they
+                gave both occupation and employer.
             </template>
         </p>
 

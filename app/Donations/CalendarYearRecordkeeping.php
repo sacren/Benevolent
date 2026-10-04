@@ -26,9 +26,11 @@ namespace App\Donations;
  * when identification is required:** amount, date, name and mailing address
  * are always held, so only occupation and employer can be missing, and below
  * the threshold their absence breaks no rule. It shows a gap and closes none:
- * "never asked" and "refused" still read alike, and the best-efforts follow-up
- * is not recorded. "The same source" is the contributor row an owner picked,
- * as for Itemization (D-101). Nothing here is legal advice.
+ * "never asked" and "refused" still read alike. **It does not decide whether a
+ * best-efforts follow-up is owed**, which the election-cycle total does
+ * (App\Models\Contribution::owesFollowUp(), D-122). "The same source" is the
+ * contributor row an owner picked, as for Itemization (D-101). Nothing here is
+ * legal advice.
  */
 final class CalendarYearRecordkeeping
 {

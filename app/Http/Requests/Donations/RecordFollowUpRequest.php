@@ -33,9 +33,9 @@ use Stringable;
  * ConvertEmptyStringsToNull middleware run first.
  *
  * **A contribution that owes no follow-up is refused**, by the question
- * Contribution::owesFollowUp() asks, the same calendar-year rule the list
- * shows. Authority is asked by the controller, not here. Nothing here is
- * legal advice.
+ * Contribution::owesFollowUp() asks, which the list asks too: the House
+ * election cycle's total, not the calendar year's (D-122). Authority is asked
+ * by the controller, not here. Nothing here is legal advice.
  */
 class RecordFollowUpRequest extends FormRequest
 {
@@ -85,7 +85,7 @@ class RecordFollowUpRequest extends FormRequest
         return [
             function (Validator $validator): void {
                 if (! $this->contribution()->owesFollowUp()) {
-                    $validator->errors()->add('contribution', __('This contribution owes no follow-up request: it needs no occupation or employer, or its contributor gave both.'));
+                    $validator->errors()->add('contribution', __('This contribution owes no follow-up request: its contributor\'s total for the House election cycle is not over $200, or they gave both occupation and employer.'));
                 }
             },
         ];

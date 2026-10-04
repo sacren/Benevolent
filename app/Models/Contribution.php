@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use App\Donations\CalendarYearRecordkeeping;
 use App\Donations\ContributionPolicy;
+use App\Donations\Itemization;
 use Database\Factories\ContributionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
@@ -64,19 +64,31 @@ class Contribution extends Model
     }
 
     /**
-     * This contribution as App\Donations\CalendarYearRecordkeeping reads it,
-     * written once for the list and for the follow-up form. Its contributor
-     * must be loaded, or it is loaded here.
+     * This contribution as App\Donations\Itemization reads it, written once
+     * for the list's election-cycle total and for owesFollowUp().
      *
-     * @return array{id: int, contributor_id: int, amount_cents: int, received_on: string, employer: string|null, occupation: string|null}
+     * @return array{id: int, contributor_id: int, amount_cents: int, received_on: string}
      */
-    public function recordkeepingInput(): array
+    public function itemizationInput(): array
     {
         return [
             'id' => $this->id,
             'contributor_id' => $this->contributor_id,
             'amount_cents' => $this->amount_cents,
             'received_on' => $this->received_on->format('Y-m-d'),
+        ];
+    }
+
+    /**
+     * This contribution as App\Donations\CalendarYearRecordkeeping reads it.
+     * Its contributor must be loaded, or it is loaded here.
+     *
+     * @return array{id: int, contributor_id: int, amount_cents: int, received_on: string, employer: string|null, occupation: string|null}
+     */
+    public function recordkeepingInput(): array
+    {
+        return [
+            ...$this->itemizationInput(),
             'employer' => $this->contributor->employer,
             'occupation' => $this->contributor->occupation,
         ];
@@ -84,20 +96,33 @@ class Contribution extends Model
 
     /**
      * Whether a best-efforts follow-up request is owed for this contribution:
-     * it must be identified by occupation and employer, and its contributor
-     * lacks either (D-113).
+     * its contributor's total for the House election cycle, this contribution
+     * included, is over $200, and their occupation or employer is missing
+     * (D-113, D-122).
+     *
+     * **The one place that asks**, for the list, the follow-up form and the
+     * refusal alike. The window is the election cycle because the rule is "in
+     * excess of $200 per calendar year (or per election cycle, in the case of
+     * an authorized committee)" (11 CFR 104.7(b)(2), read 2026-12-25), and a
+     * candidate's committee is an authorized committee. That total is
+     * App\Donations\Itemization's. **It is not the calendar year** that decides
+     * whether the records must identify a contribution
+     * (App\Donations\CalendarYearRecordkeeping), so either can hold without
+     * the other. Nothing here is legal advice.
      *
      * Read from the contributor's own contributions alone, which is enough
-     * because the calendar-year aggregate is keyed by the contributor row.
+     * because the aggregate is keyed by the contributor row. The list loads
+     * them with the contributor, so asking for every row runs no query.
      */
     public function owesFollowUp(): bool
     {
-        $theirs = $this->contributor->contributions()->get()
-            ->each(fn (Contribution $contribution) => $contribution->setRelation('contributor', $this->contributor));
+        if ($this->contributor->employer !== null && $this->contributor->occupation !== null) {
+            return false;
+        }
 
-        return CalendarYearRecordkeeping::of(array_values($theirs->map(
-            fn (Contribution $contribution): array => $contribution->recordkeepingInput(),
-        )->all()))[$this->id]['identification_incomplete'];
+        return Itemization::of(array_values($this->contributor->contributions->map(
+            fn (Contribution $contribution): array => $contribution->itemizationInput(),
+        )->all()))[$this->id]['itemized'];
     }
 
     /**

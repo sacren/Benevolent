@@ -11,22 +11,25 @@ use DateTimeImmutable;
  * recorded request met the rule: the rule the third donations slice computes
  * (D-113).
  *
- * Read at Phase 13 Step 2 (2026-12-15) from
- * https://www.fec.gov/help-candidates-and-committees/best-efforts-document-receipts/:
- * "the committee must make at least one request for the information after the
- * contribution is received. This follow-up request must be made for any
- * solicited or unsolicited contribution that exceeds the $200 threshold and
- * lack the necessary information." "The request must be made within 30 days
- * of receipt of the contribution"; "Mailed requests must be accompanied by a
- * pre-addressed envelope for the response." (11 CFR 104.7(b)(2)).
+ * Read at Phase 13 Step 2 (2026-12-15) and again on 2026-12-25 from
+ * https://www.fec.gov/help-candidates-and-committees/best-efforts-document-receipts/,
+ * section "Requirements for all committees": "the committee must make at least
+ * one request for the information after the contribution is received. This
+ * follow-up request must be made for any solicited or unsolicited contribution
+ * that exceeds the $200 threshold and lack the necessary information." "The
+ * request must be made within 30 days of receipt of the contribution"; "Mailed
+ * requests must be accompanied by a pre-addressed envelope for the response."
+ * (11 CFR 104.7(b)(2)).
  *
- * **Whether a contribution owes one is App\Donations\CalendarYearRecordkeeping's
- * `identification_incomplete`**: over $200 in the calendar year, with the
- * occupation or the employer missing, which is the only information the schema
- * lets be missing. **Thirty days, not a month**, counted from the date of
- * receipt, so the thirtieth day after it is the last day a request meets the
- * rule. **A request that does not meet the rule is still recorded**, and it is
- * shown as not meeting it: a late request, or a mailed one without an envelope.
+ * **Whether a contribution owes one is App\Models\Contribution::owesFollowUp()'s
+ * question**: over $200 in the House election cycle (the same page's section
+ * "Candidate committees": "more than $200 during the election cycle"; D-122),
+ * with the occupation or the employer missing, which is the only information
+ * the schema lets be missing. **Thirty days, not a month**, counted from the
+ * date of receipt, so the thirtieth day after it is the last day a request
+ * meets the rule. **A request that does not meet the rule is still recorded**,
+ * and it is shown as not meeting it: a late request, or a mailed one without
+ * an envelope.
  * A request dated before the receipt, and a telephone request without the
  * memorandum it needs, are refused where the request is recorded
  * (App\Http\Requests\Donations\RecordFollowUpRequest), so neither reaches here. The request's content
@@ -49,7 +52,7 @@ final class BestEffortsFollowUp
      * `missed` after it.
      *
      * @param  string  $receivedOn  the contribution's date of receipt, `Y-m-d`
-     * @param  bool  $owed  whether the contribution must be identified and cannot be
+     * @param  bool  $owed  whether the contribution owes a request (App\Models\Contribution::owesFollowUp())
      * @param  list<array{requested_on: string, method: FollowUpMethod, envelope_enclosed: bool|null}>  $requests
      * @param  string  $today  the date the status is read on, `Y-m-d`
      * @return array{follow_up_due_by: string|null, follow_up: 'not_owed'|'due'|'met'|'missed', requests_meeting_the_rule: list<bool>}
