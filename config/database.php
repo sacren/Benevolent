@@ -97,6 +97,11 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // A failed statement is logged without its values: here they are
+            // supporters' and contributors' details, and no log this app
+            // writes has an age bound (deferral 34). Every campaign's
+            // connection is made from this one.
+            'mask_bindings_in_exception_messages' => true,
         ],
 
         'sqlsrv' => [

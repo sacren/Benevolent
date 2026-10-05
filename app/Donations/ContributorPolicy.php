@@ -19,7 +19,8 @@ use App\Models\User;
 class ContributorPolicy
 {
     /**
-     * Erase a contributor, with every contribution and follow-up request.
+     * Erase a contributor, with every contribution, follow-up request and
+     * answer.
      */
     public function delete(User $operator): bool
     {

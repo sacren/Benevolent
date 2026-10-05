@@ -31,13 +31,15 @@ use Illuminate\Support\Collection;
  * address are required by the schema, because a committee keeps "Name and
  * address of source" for contributions "of any amount" (Recording receipts);
  * employer and occupation may be missing, because best efforts makes a missing
- * answer lawful. **Erasing a supporter never reaches this row, and the database
+ * answer lawful. **What a donor supplies later is an answer, its own record
+ * (D-123)**, and these columns stay as first recorded: ask supplied() for what
+ * stands, never the column. **Erasing a supporter never reaches this row, and the database
  * refuses to delete a contributor who still has contributions (D-103)**: a
  * committee keeps these records "for three years from the filing date of the
  * report to which they relate". **The one way out is an erasure** (deferral 37):
  * once retention() says the three years have passed, an owner's act (D-119)
- * deletes the follow-up requests, the contributions and this row, in that
- * order (D-118). Nothing here is legal advice.
+ * deletes the answers, the follow-up requests, the contributions and this row,
+ * in that order (D-118). Nothing here is legal advice.
  *
  * Like Supporter, it names no connection, so it lives in the campaign's own
  * database.
@@ -50,6 +52,7 @@ use Illuminate\Support\Collection;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, Contribution> $contributions
+ * @property-read Collection<int, ContributorAnswer> $answers
  */
 #[Fillable(['name', 'mailing_address', 'employer', 'occupation'])]
 #[UsePolicy(ContributorPolicy::class)]
@@ -59,6 +62,14 @@ class Contributor extends Model
     use HasFactory;
 
     /**
+     * The disclosures that may be missing, and so the only ones an answer can
+     * supply (D-126).
+     *
+     * @var list<'occupation'|'employer'>
+     */
+    public const array DISCLOSURES = ['occupation', 'employer'];
+
+    /**
      * Every contribution received from this source.
      *
      * @return HasMany<Contribution, $this>
@@ -66,6 +77,94 @@ class Contributor extends Model
     public function contributions(): HasMany
     {
         return $this->hasMany(Contribution::class);
+    }
+
+    /**
+     * What this contributor answered when asked, in the order it arrived, and
+     * in the order it was recorded between answers of one day.
+     *
+     * @return HasMany<ContributorAnswer, $this>
+     */
+    public function answers(): HasMany
+    {
+        return $this->hasMany(ContributorAnswer::class)->orderBy('received_on')->orderBy('id');
+    }
+
+    /**
+     * The disclosures this row was recorded without, whatever was answered
+     * since.
+     *
+     * @return list<'occupation'|'employer'>
+     */
+    public function missingDisclosures(): array
+    {
+        return array_values(array_filter(self::DISCLOSURES, fn (string $field): bool => $this->getAttribute($field) === null));
+    }
+
+    /**
+     * A disclosure as it stands: the one first recorded, else the latest
+     * answer that gave it (D-123), else null. **With a day, only answers that
+     * arrived before it count**, which is what was held when a contribution of
+     * that day was received; the order of an answer and a contribution within
+     * one day is not known, so the contribution is read as having lacked it.
+     *
+     * @param  'occupation'|'employer'  $field
+     */
+    public function supplied(string $field, ?string $before = null): ?string
+    {
+        $given = $this->getAttribute($field) ?? $this->answers
+            ->last(fn (ContributorAnswer $answer): bool => $answer->getAttribute($field) !== null
+                && ($before === null || $answer->received_on->format('Y-m-d') < $before))
+            ?->getAttribute($field);
+
+        return is_string($given) ? $given : null;
+    }
+
+    /**
+     * The day the last missing disclosure first arrived, or null while one is
+     * still missing or when none ever was. A later answer moves nothing.
+     */
+    public function completedOn(): ?string
+    {
+        $arrivals = [];
+
+        foreach ($this->missingDisclosures() as $field) {
+            $first = $this->answers->first(fn (ContributorAnswer $answer): bool => $answer->getAttribute($field) !== null);
+
+            if ($first === null) {
+                return null;
+            }
+
+            $arrivals[] = $first->received_on->format('Y-m-d');
+        }
+
+        return $arrivals === [] ? null : max($arrivals);
+    }
+
+    /**
+     * The days an answer gave a disclosure that a contribution received on
+     * this day lacked.
+     *
+     * @return list<string>
+     */
+    public function suppliedSince(string $receivedOn): array
+    {
+        $lacked = array_filter(self::DISCLOSURES, fn (string $field): bool => $this->supplied($field, $receivedOn) === null);
+
+        return array_values($this->answers
+            ->filter(fn (ContributorAnswer $answer): bool => $answer->received_on->format('Y-m-d') >= $receivedOn
+                && array_filter($lacked, fn (string $field): bool => $answer->getAttribute($field) !== null) !== [])
+            ->map(fn (ContributorAnswer $answer): string => $answer->received_on->format('Y-m-d'))
+            ->all());
+    }
+
+    /**
+     * The day this contributor's first contribution was received, or null when
+     * none is recorded.
+     */
+    public function firstReceivedOn(): ?string
+    {
+        return $this->contributions->min(fn (Contribution $contribution): string => $contribution->received_on->format('Y-m-d'));
     }
 
     /**
@@ -83,10 +182,7 @@ class Contributor extends Model
     {
         $rule = RecordRetention::of(
             array_values($this->contributions->map(fn (Contribution $contribution): string => $contribution->received_on->format('Y-m-d'))->all()),
-            array_map(fn (ReportFiling $filing): array => [
-                'close_of_books' => $filing->close_of_books->format('Y-m-d'),
-                'filed_on' => $filing->filed_on->format('Y-m-d'),
-            ], $filings),
+            array_map(fn (ReportFiling $filing): array => $filing->retentionInput(), $filings),
             $today,
         );
 

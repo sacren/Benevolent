@@ -18,11 +18,16 @@ use App\Donations\FollowUpMethod;
  * answered from the election-cycle total (D-122) and proven in
  * tests/Campaign/FollowUpRecordingTest.php, so it arrives here as a boolean.
  *
- * The rule discriminates on five things, and every one has a fixture on each
+ * A complete answer that arrived within the thirty days, before any request met
+ * the rule, reads `answered` (D-130), the product's own reading: nothing read
+ * speaks to information that arrives before it is asked for.
+ *
+ * The rule discriminates on six things, and every one has a fixture on each
  * side: owed against not owed, the thirtieth day against the thirty-first (for
  * the request and for today), thirty days against a month (across February, in
  * a common year and a leap year), a mailed request with an envelope against one
- * without, and one timely request among late ones against late ones only.
+ * without, one timely request among late ones against late ones only, and an
+ * answer complete by the thirtieth day against one complete after it.
  * Nothing here is legal advice.
  */
 
@@ -107,4 +112,22 @@ test('one timely request among late ones meets the rule, and late ones alone do 
         ->and($lateOnly['requests_meeting_the_rule'])->toBe([false, false])
         ->and($oneTimely['follow_up'])->toBe('met')
         ->and($oneTimely['requests_meeting_the_rule'])->toBe([false, true, false]);
+});
+
+test('a complete answer by the thirtieth day reads answered, and one after it leaves the follow-up missed', function (string $completedOn, string $status): void {
+    expect(BestEffortsFollowUp::of('2026-03-01', true, [], '2026-06-01', $completedOn)['follow_up'])->toBe($status);
+})->with([
+    'the day of receipt' => ['2026-03-01', 'answered'],
+    'the thirtieth day' => ['2026-03-31', 'answered'],
+    'the thirty-first day' => ['2026-04-01', 'missed'],
+]);
+
+test('a request that met the rule still reads met after the answer, and one that did not leaves it answered', function (): void {
+    $timely = BestEffortsFollowUp::of('2026-03-01', true, [followUpRequest('2026-03-05')], '2026-06-01', '2026-03-10');
+    $noEnvelope = BestEffortsFollowUp::of('2026-03-01', true, [followUpRequest('2026-03-05', FollowUpMethod::Mail, false)], '2026-06-01', '2026-03-10');
+
+    expect($timely['follow_up'])->toBe('met')
+        ->and($timely['requests_meeting_the_rule'])->toBe([true])
+        ->and($noEnvelope['follow_up'])->toBe('answered')
+        ->and($noEnvelope['requests_meeting_the_rule'])->toBe([false]);
 });

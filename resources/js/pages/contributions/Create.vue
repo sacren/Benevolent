@@ -72,7 +72,9 @@ defineOptions({
                 <p class="text-sm text-muted-foreground">
                     Choose somebody already recorded so this contribution is
                     added to their total. Recording the same person again makes
-                    a second contributor, added up apart.
+                    a second contributor, added up apart. If they have since
+                    given a missing occupation or employer, record it as an
+                    answer from the contributions list.
                 </p>
                 <InputError :message="errors.contributor_id" />
             </div>
@@ -124,7 +126,8 @@ defineOptions({
                     />
                     <p class="text-sm text-muted-foreground">
                         Employer and occupation may be left blank if the
-                        contributor did not give them.
+                        contributor did not give them. For somebody without an
+                        employer, enter "Not employed".
                     </p>
                     <InputError :message="errors.occupation" />
                 </div>

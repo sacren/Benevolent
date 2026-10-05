@@ -2,9 +2,11 @@ import type { ReportType } from './report-filings';
 
 /**
  * A contributor as the contributions list shows them: the disclosures fec.gov
- * lists for an itemized contribution from an individual (D-101). A null
- * employer or occupation was not given, which best efforts makes lawful, and
- * reads the same as a question never asked.
+ * lists for an itemized contribution from an individual (D-101). The employer
+ * and occupation are as they stand, an answer's included (D-123); null means
+ * neither the contributor's row nor any answer gave it, which best efforts
+ * makes lawful. `answerable` is whether the row itself lacks either, which is
+ * all an answer can supply (D-126).
  */
 export type ContributionSource = {
     id: number;
@@ -12,7 +14,42 @@ export type ContributionSource = {
     mailing_address: string;
     employer: string | null;
     occupation: string | null;
+    answerable: boolean;
+    answers: ContributorAnswer[];
     retention: ContributorRetention;
+};
+
+/**
+ * What a contributor answered when asked, in the order it arrived: one
+ * disclosure, both, or a refusal, which supplies neither (D-124).
+ */
+export type ContributorAnswer = {
+    id: number;
+    received_on: string;
+    declined: boolean;
+    occupation: string | null;
+    employer: string | null;
+};
+
+/**
+ * The contributor the answer form names, with what their row lacks and the day
+ * of their first contribution, before which no answer can have arrived.
+ */
+export type AnswerSubject = {
+    id: number;
+    name: string;
+    missing: ('occupation' | 'employer')[];
+    first_received_on: string | null;
+};
+
+/**
+ * The recorded report that covers a contribution and was filed before
+ * information the contribution lacked arrived, with the days it did (D-125).
+ */
+export type FiledBeforeAnswer = {
+    report_type: ReportType;
+    filed_on: string;
+    arrived_on: string[];
 };
 
 /**
@@ -38,8 +75,8 @@ export type ContributorRetention = {
  * the cycle-to-date aggregate from its contributor, including itself, as
  * App\Donations\Itemization computes them. `itemized` is that aggregate over
  * $200. Beside it, the calendar-year-to-date aggregate, whether the records
- * must identify the contribution by occupation and employer, and whether its
- * contributor lacks either while they must (D-111), as
+ * must identify the contribution by occupation and employer, and whether the
+ * campaign still lacks either while they must (D-111), as
  * App\Donations\CalendarYearRecordkeeping computes them, and its best-efforts
  * follow-up with the requests recorded for it (D-113). The follow-up goes by
  * the election-cycle aggregate, not the calendar year's, so it and
@@ -59,6 +96,7 @@ export type Contribution = {
     follow_up_due_by: string | null;
     follow_up: FollowUpStatus;
     follow_up_requests: FollowUpRecord[];
+    filed_before_answer: FiledBeforeAnswer | null;
     contributor: ContributionSource;
 };
 
@@ -69,10 +107,12 @@ export type FollowUpMethod = 'telephone' | 'mail' | 'email';
  * Whether a contribution's best-efforts follow-up is owed and met (D-113), as
  * App\Donations\BestEffortsFollowUp computes it: `not_owed` unless the
  * contributor's election-cycle total is over $200 and their occupation or
- * employer is missing (D-122), `met` when a request met the rule, otherwise
- * `due` through the due date and `missed` after it.
+ * employer was missing when it was received (D-122, D-123), `met` when a
+ * request met the rule, `answered` when all of it arrived within the 30 days
+ * before one did (D-130), otherwise `due` through the due date and `missed`
+ * after it.
  */
-export type FollowUpStatus = 'not_owed' | 'due' | 'met' | 'missed';
+export type FollowUpStatus = 'not_owed' | 'due' | 'met' | 'answered' | 'missed';
 
 /**
  * A follow-up request recorded for a contribution, and whether it met the

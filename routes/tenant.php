@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\BlastController;
 use App\Http\Controllers\ContributionController;
+use App\Http\Controllers\ContributorAnswerController;
 use App\Http\Controllers\ContributorController;
 use App\Http\Controllers\FollowUpRequestController;
 use App\Http\Controllers\InvitationController;
@@ -165,6 +166,12 @@ Route::middleware('tenant')->group(function (): void {
         // names is the Host header's to say, as for a blast.
         Route::get('contributions/{contribution}/follow-ups/create', [FollowUpRequestController::class, 'create'])->name('contributions.follow-ups.create');
         Route::post('contributions/{contribution}/follow-ups', [FollowUpRequestController::class, 'store'])->name('contributions.follow-ups.store');
+
+        // Recording what a donor answered when asked for a missing occupation
+        // or employer (D-121), against the contributor, because the person
+        // answers and not the contribution (D-123).
+        Route::get('contributors/{contributor}/answers/create', [ContributorAnswerController::class, 'create'])->name('contributors.answers.create');
+        Route::post('contributors/{contributor}/answers', [ContributorAnswerController::class, 'store'])->name('contributors.answers.store');
 
         // The reports the campaign filed, and recording one (D-116): what
         // makes a contributor's erasure computable. Authority is settled by

@@ -6,6 +6,7 @@ use App\Donations\FollowUpMethod;
 use App\Donations\ReportType;
 use App\Models\Contribution;
 use App\Models\Contributor;
+use App\Models\ContributorAnswer;
 use App\Models\FollowUpRequest;
 use App\Models\ReportFiling;
 use App\Models\User;
@@ -42,7 +43,7 @@ beforeEach(function (): void {
     ]);
 });
 
-test('an owner erases an erasable contributor, with every contribution and follow-up, and only that contributor', function (): void {
+test('an owner erases an erasable contributor, with every contribution, follow-up and answer, and only that contributor', function (): void {
     $erasable = Contributor::factory()->create([
         'name' => 'Imogen Threadneedle',
         'mailing_address' => '41 Elm Street, Cambridge, MA 02139',
@@ -53,6 +54,10 @@ test('an owner erases an erasable contributor, with every contribution and follo
         'method' => FollowUpMethod::Telephone,
         'memo' => 'Called Imogen Threadneedle; employer to follow by mail.',
     ]);
+    // Two answers, so an erasure that reaches only the one that stands leaves
+    // the other behind.
+    $answer = ContributorAnswer::factory()->for($erasable)->create(['received_on' => '2025-04-20', 'occupation' => 'Quill mender', 'employer' => 'Zebulon Works']);
+    $laterAnswer = ContributorAnswer::factory()->for($erasable)->create(['received_on' => '2025-05-02', 'occupation' => 'Quill mender', 'employer' => null]);
 
     // Still kept on the same day: covered by the July report.
     $kept = Contributor::factory()->create([
@@ -64,11 +69,14 @@ test('an owner erases an erasable contributor, with every contribution and follo
         'method' => FollowUpMethod::Mail,
         'memo' => 'Wrote to Bartholomew Quill for his occupation.',
     ]);
+    $keptAnswer = ContributorAnswer::factory()->for($kept)->create(['received_on' => '2025-05-02', 'occupation' => 'Cooper', 'employer' => 'Albany Barrels']);
 
     // Present before, so an absence after is the erasure and not a search
     // that could find nothing.
     expect(campaignColumnsHolding('Imogen Threadneedle'))->toBe(['contributors.name', 'follow_up_requests.memo'])
         ->and(campaignColumnsHolding('41 Elm Street'))->toBe(['contributors.mailing_address'])
+        ->and(campaignColumnsHolding('Quill mender'))->toBe(['contributor_answers.occupation'])
+        ->and(campaignColumnsHolding('Zebulon Works'))->toBe(['contributor_answers.employer'])
         ->and(campaignColumnsHolding('Bartholomew Quill'))->toBe(['contributors.name', 'follow_up_requests.memo']);
 
     $this->travelTo('2028-04-16 12:00:00');
@@ -79,14 +87,19 @@ test('an owner erases an erasable contributor, with every contribution and follo
 
     expect(campaignColumnsHolding('Imogen Threadneedle'))->toBe([])
         ->and(campaignColumnsHolding('41 Elm Street'))->toBe([])
+        ->and(campaignColumnsHolding('Quill mender'))->toBe([])
+        ->and(campaignColumnsHolding('Zebulon Works'))->toBe([])
         ->and(campaignColumnsHolding('Bartholomew Quill'))->toBe(['contributors.name', 'follow_up_requests.memo']);
     $this->assertModelMissing($erasable);
     $this->assertModelMissing($first);
     $this->assertModelMissing($second);
     $this->assertModelMissing($request);
+    $this->assertModelMissing($answer);
+    $this->assertModelMissing($laterAnswer);
     $this->assertModelExists($kept);
     $this->assertModelExists($keptContribution);
     $this->assertModelExists($keptRequest);
+    $this->assertModelExists($keptAnswer);
     $this->assertModelExists($this->april);
     $this->assertModelExists($this->july);
 });

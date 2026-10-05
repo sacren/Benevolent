@@ -37,6 +37,20 @@ class ReportFiling extends Model
     use HasFactory;
 
     /**
+     * This filing as App\Donations\RecordRetention reads it, written once for a
+     * contributor's retention and for the report that covers a contribution.
+     *
+     * @return array{close_of_books: string, filed_on: string}
+     */
+    public function retentionInput(): array
+    {
+        return [
+            'close_of_books' => $this->close_of_books->format('Y-m-d'),
+            'filed_on' => $this->filed_on->format('Y-m-d'),
+        ];
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

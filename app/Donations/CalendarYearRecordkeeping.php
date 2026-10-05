@@ -7,7 +7,7 @@ namespace App\Donations;
 /**
  * Whether a contribution's records must identify it by occupation and employer,
  * the calendar-year-to-date aggregate that decides it, and whether the
- * contributor row lacks either: the rule the second donations slice computes
+ * campaign still lacks either: the rule the second donations slice computes
  * (D-111).
  *
  * Read at Phase 12 Step 2 (2026-12-13) from
@@ -25,8 +25,10 @@ namespace App\Donations;
  * and at a general election (two cycles, one year). **The flag is raised only
  * when identification is required:** amount, date, name and mailing address
  * are always held, so only occupation and employer can be missing, and below
- * the threshold their absence breaks no rule. It shows a gap and closes none:
- * "never asked" and "refused" still read alike. **It does not decide whether a
+ * the threshold their absence breaks no rule. **It reads the disclosures as
+ * they stand now**, so a donor's answer closes the gap from the day it is
+ * recorded (D-123), and a refusal, which is recorded apart, leaves it open
+ * (D-124). **It does not decide whether a
  * best-efforts follow-up is owed**, which the election-cycle total does
  * (App\Models\Contribution::owesFollowUp(), D-122). "The same source" is the
  * contributor row an owner picked, as for Itemization (D-101). Nothing here is

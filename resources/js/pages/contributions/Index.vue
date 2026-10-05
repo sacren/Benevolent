@@ -8,6 +8,7 @@ import { usePermissions } from '@/composables/usePermissions';
 import { reportTypeLabels } from '@/lib/reportTypes';
 import { create, index } from '@/routes/contributions';
 import { create as recordFollowUp } from '@/routes/contributions/follow-ups';
+import { create as recordAnswer } from '@/routes/contributors/answers';
 import { index as reportFilings } from '@/routes/report-filings';
 import type { Contribution, FollowUpMethod, FollowUpStatus } from '@/types';
 
@@ -36,6 +37,7 @@ const followUpLabels: Record<FollowUpStatus, string> = {
     not_owed: 'Not owed',
     due: 'Due',
     met: 'Met',
+    answered: 'Answered',
     missed: 'Missed',
 };
 
@@ -59,6 +61,19 @@ function describeFollowUp(
         : 'does not meet the rule';
 
     return `${request.requested_on}, ${methodLabels[request.method]}${envelope}: ${verdict}`;
+}
+
+/**
+ * One answer as a line of text, for describeFollowUp()'s reason.
+ */
+function describeAnswer(
+    answer: Contribution['contributor']['answers'][number],
+): string {
+    const gave = [answer.occupation, answer.employer]
+        .filter((disclosure) => disclosure !== null)
+        .join(', ');
+
+    return `${answer.received_on}: ${answer.declined ? 'declined' : gave}`;
 }
 
 defineOptions({
@@ -107,10 +122,11 @@ defineOptions({
             itemized contribution whose occupation or employer is missing owes a
             follow-up request within 30 days of receipt, and a mailed one needs
             a pre-addressed envelope. The follow-up goes by the election cycle
-            and Identify by the calendar year. The two totals part on January 1
-            and the day after election day, so a contribution can owe a
-            follow-up without having to be identified, or the reverse. This is
-            arithmetic, not legal advice.
+            and Identify by the calendar year. Answered means the donor gave
+            what was missing within the 30 days, before a request met the rule.
+            The two totals part on January 1 and the day after election day, so
+            a contribution can owe a follow-up without having to be identified,
+            or the reverse. This is arithmetic, not legal advice.
         </p>
 
         <div
@@ -190,6 +206,33 @@ defineOptions({
                                     'employer not given'
                                 }}
                             </div>
+                            <!--
+                                What they answered when asked, kept whole
+                                (D-123): the line above shows what stands.
+                            -->
+                            <ul
+                                v-if="
+                                    contribution.contributor.answers.length > 0
+                                "
+                                class="text-muted-foreground"
+                            >
+                                <li
+                                    v-for="answer in contribution.contributor
+                                        .answers"
+                                    :key="answer.id"
+                                >
+                                    Answer of {{ describeAnswer(answer) }}
+                                </li>
+                            </ul>
+                            <Link
+                                v-if="contribution.contributor.answerable"
+                                :href="
+                                    recordAnswer(contribution.contributor.id)
+                                "
+                                class="text-sm underline underline-offset-4"
+                                :data-test="`record-answer-${contribution.id}`"
+                                >Record an answer</Link
+                            >
                             <!--
                                 How long the records are kept (deferral 37),
                                 from every contribution of this contributor,
@@ -351,6 +394,34 @@ defineOptions({
                                 class="text-sm underline underline-offset-4"
                                 >Record a request</Link
                             >
+                            <!--
+                                A dated fact, not a task (D-125, D-128): the
+                                product does not record that the information was
+                                then reported, so nothing takes this away.
+                            -->
+                            <div
+                                v-if="contribution.filed_before_answer !== null"
+                                class="mt-1 max-w-xs text-muted-foreground"
+                                :data-test="`filed-before-answer-${contribution.id}`"
+                            >
+                                The
+                                {{
+                                    reportTypeLabels[
+                                        contribution.filed_before_answer
+                                            .report_type
+                                    ]
+                                }}
+                                report covering this was filed
+                                {{ contribution.filed_before_answer.filed_on }},
+                                before information arrived
+                                {{
+                                    contribution.filed_before_answer.arrived_on.join(
+                                        ' and ',
+                                    )
+                                }}. For that, 11 CFR 104.7(b)(4) asks for a memo
+                                Schedule A with the next regularly scheduled
+                                report, or an amendment to the one filed.
+                            </div>
                         </td>
                     </tr>
                 </tbody>

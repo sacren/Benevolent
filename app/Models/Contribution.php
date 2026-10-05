@@ -80,8 +80,9 @@ class Contribution extends Model
     }
 
     /**
-     * This contribution as App\Donations\CalendarYearRecordkeeping reads it.
-     * Its contributor must be loaded, or it is loaded here.
+     * This contribution as App\Donations\CalendarYearRecordkeeping reads it,
+     * with the disclosures as they stand now, an answer's included (D-123).
+     * Its contributor and their answers must be loaded, or are loaded here.
      *
      * @return array{id: int, contributor_id: int, amount_cents: int, received_on: string, employer: string|null, occupation: string|null}
      */
@@ -89,16 +90,20 @@ class Contribution extends Model
     {
         return [
             ...$this->itemizationInput(),
-            'employer' => $this->contributor->employer,
-            'occupation' => $this->contributor->occupation,
+            'employer' => $this->contributor->supplied('employer'),
+            'occupation' => $this->contributor->supplied('occupation'),
         ];
     }
 
     /**
      * Whether a best-efforts follow-up request is owed for this contribution:
      * its contributor's total for the House election cycle, this contribution
-     * included, is over $200, and their occupation or employer is missing
-     * (D-113, D-122).
+     * included, is over $200, and their occupation or employer was missing
+     * when it was received (D-113, D-122).
+     *
+     * **When it was received, not now**: an answer that arrived later leaves
+     * the follow-up owed, so its verdict and its requests keep reading as they
+     * did (D-123). An answer that arrived before leaves nothing to ask for.
      *
      * **The one place that asks**, for the list, the follow-up form and the
      * refusal alike. The window is the election cycle because the rule is "in
@@ -112,11 +117,14 @@ class Contribution extends Model
      *
      * Read from the contributor's own contributions alone, which is enough
      * because the aggregate is keyed by the contributor row. The list loads
-     * them with the contributor, so asking for every row runs no query.
+     * them and the answers with the contributor, so asking for every row runs
+     * no query.
      */
     public function owesFollowUp(): bool
     {
-        if ($this->contributor->employer !== null && $this->contributor->occupation !== null) {
+        $receivedOn = $this->received_on->format('Y-m-d');
+
+        if ($this->contributor->supplied('employer', $receivedOn) !== null && $this->contributor->supplied('occupation', $receivedOn) !== null) {
             return false;
         }
 

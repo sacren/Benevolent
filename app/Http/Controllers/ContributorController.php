@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\Contributor;
+use App\Models\ContributorAnswer;
 use App\Models\FollowUpRequest;
 use App\Models\ReportFiling;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -30,9 +31,10 @@ class ContributorController extends Controller
     use AuthorizesRequests;
 
     /**
-     * Delete the contributor's follow-up requests, then their contributions,
-     * then the contributor, in one transaction: the order the schema's
-     * `restrictOnDelete` keys require (Phase 14 Step 2 check 5).
+     * Delete the contributor's answers and follow-up requests, then their
+     * contributions, then the contributor, in one transaction: the order the
+     * schema's `restrictOnDelete` keys require (Phase 14 Step 2 check 5, Phase
+     * 15 Step 4 check 4).
      *
      * **The contributor row is locked first and the rule read under the
      * lock**, so a contribution recorded for them while the erasure runs either
@@ -55,6 +57,7 @@ class ContributorController extends Controller
                 ]);
             }
 
+            ContributorAnswer::query()->where('contributor_id', $locked->id)->delete();
             FollowUpRequest::query()->whereIn('contribution_id', $locked->contributions()->select('id'))->delete();
             $locked->contributions()->delete();
             $locked->delete();

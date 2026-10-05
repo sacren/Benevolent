@@ -197,7 +197,7 @@ enum Permission: string
 
     /**
      * Erase a contributor whose records are no longer required: the
-     * contributor, every contribution and every follow-up request, deleted
+     * contributor, every contribution, follow-up request and answer, deleted
      * (D-118) by an owner's explicit act (D-119), and only once
      * App\Donations\RecordRetention says the three years have passed.
      *
