@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Donations\BestEffortsFollowUp;
 use App\Donations\CalendarYearRecordkeeping;
 use App\Donations\Itemization;
 use App\Donations\LateInformation;
@@ -100,17 +99,7 @@ class ContributionController extends Controller
 
         return Inertia::render('contributions/Index', [
             'contributions' => $contributions->map(function (Contribution $contribution) use ($itemization, $recordkeeping, $retention, $filings, $today): array {
-                $followUp = BestEffortsFollowUp::of(
-                    $contribution->received_on->format('Y-m-d'),
-                    $contribution->owesFollowUp(),
-                    array_values($contribution->followUpRequests->map(fn (FollowUpRequest $request): array => [
-                        'requested_on' => $request->requested_on->format('Y-m-d'),
-                        'method' => $request->method,
-                        'envelope_enclosed' => $request->envelope_enclosed,
-                    ])->all()),
-                    $today,
-                    $contribution->contributor->completedOn(),
-                );
+                $followUp = $contribution->followUp($today);
 
                 return [
                     'id' => $contribution->id,

@@ -6,6 +6,7 @@ use App\Http\Controllers\BlastController;
 use App\Http\Controllers\ContributionController;
 use App\Http\Controllers\ContributorAnswerController;
 use App\Http\Controllers\ContributorController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FollowUpRequestController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OperatorController;
@@ -45,7 +46,11 @@ use Illuminate\Support\Facades\Route;
 
 Route::middleware('tenant')->group(function (): void {
     Route::middleware(['auth', 'verified'])->group(function (): void {
-        Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+        // What is waiting for the operator, and where the supporter list
+        // stands (D-132). Each part of it is asked of the policy that governs
+        // the page it repeats, inside the controller, so an operator who may
+        // not see a part is not sent it.
+        Route::get('dashboard', DashboardController::class)->name('dashboard');
 
         // The supporter list. Authority is settled by SupporterPolicy inside
         // the controller rather than by a `can:` middleware here, so that the

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Donations\BestEffortsFollowUp;
 use App\Donations\FollowUpMethod;
 use App\Http\Requests\Donations\RecordFollowUpRequest;
 use App\Models\Contribution;
@@ -49,12 +48,7 @@ class FollowUpRequestController extends Controller
                 'contributor_name' => $contribution->contributor->name,
                 // Null when the contribution owes none, which the form says
                 // and the store refuses.
-                'follow_up_due_by' => BestEffortsFollowUp::of(
-                    $contribution->received_on->format('Y-m-d'),
-                    $contribution->owesFollowUp(),
-                    [],
-                    now()->format('Y-m-d'),
-                )['follow_up_due_by'],
+                'follow_up_due_by' => $contribution->followUp(now()->format('Y-m-d'))['follow_up_due_by'],
             ],
             'methods' => array_map(fn (FollowUpMethod $method): string => $method->value, FollowUpMethod::cases()),
         ]);
