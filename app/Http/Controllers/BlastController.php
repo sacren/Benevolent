@@ -516,9 +516,10 @@ class BlastController extends Controller
      * That is a stronger guarantee than a queue lock, and it is deliberately
      * not the only one. `SendBlast` carries a campaign-scoped
      * WithoutOverlapping so a second *worker* cannot run the same send
-     * concurrently, and `blast_recipients` carries a unique index so that if one
-     * ever does, no supporter can be written to twice. Three mechanisms for one
-     * property, because it is the property no later commit repairs.
+     * concurrently until the queue would retry it, and `blast_recipients`
+     * carries a unique index so that when one does, no supporter can be written
+     * to twice. Three mechanisms for one property, because it is the property no
+     * later commit repairs.
      *
      * A blast reaching nobody is refused rather than committed. The count is a
      * prediction and this check can go stale in the moment after it runs -- but

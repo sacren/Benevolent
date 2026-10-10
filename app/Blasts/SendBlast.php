@@ -49,14 +49,16 @@ use Throwable;
  * leaves a row carrying neither a `sent_at` nor a reason, which is the true
  * statement that nobody knows whether it went.
  *
- * **The claim has to be the database's answer, because `retry_after` is 90
- * seconds.** Any real send runs longer, so the database queue releases the job
- * and a second worker takes it *while the first is still running* -- by
- * default, with nothing misconfigured. That is one campaign, one blast, one
- * dispatch and two senders, which no dispatch-time lock addresses at all. The
- * unique index on (blast_id, supporter_id) is what holds; a claim that
- * conflicts on exactly that pair turns "has this person already had it?" into
- * the write itself rather than a read another worker can race.
+ * **The claim has to be the database's answer, because the queue hands a job
+ * over again after `retry_after`, whether or not its worker is still going.**
+ * That is 90 seconds unless a deployment says otherwise, and the lock below
+ * runs out with it, so a send that outlasts it is taken by a second worker
+ * *while the first is still running* -- by default, with nothing misconfigured.
+ * That is one campaign, one blast, one dispatch and two senders, which no
+ * dispatch-time lock addresses at all. The unique index on (blast_id,
+ * supporter_id) is what holds; a claim that conflicts on exactly that pair
+ * turns "has this person already had it?" into the write itself rather than a
+ * read another worker can race.
  *
  * **The campaign goes in the lock key, never in the container (deferral 23,
  * L-27).** WithoutOverlapping resolves the container's cache repository, which
@@ -125,6 +127,15 @@ final class SendBlast implements ShouldQueue
     private const int REASON_LIMIT = 500;
 
     /**
+     * How long the lock lasts where the connection names no wait of its own.
+     *
+     * What Laravel's own database and Redis connectors assume when
+     * `retry_after` is missing. `sync` never retries, so there it only has to be
+     * above zero: a lock of zero seconds is one that never runs out.
+     */
+    private const int UNSTATED_RETRY_AFTER = 60;
+
+    /**
      * Retried, and safe to retry only because of the claim.
      *
      * A transient fault part-way through a send should resume rather than
@@ -132,6 +143,11 @@ final class SendBlast implements ShouldQueue
      * this job does: every recipient already claimed is skipped by the unique
      * index. Without that index this number would have to be 1, and a blast
      * that failed at 3,000 of 12,000 could only be given up on.
+     *
+     * **A try the lock turns away is still one of the three.** That is why the
+     * lock in middleware() may not outlive the wait between them: one that did
+     * would spend them all on being turned away, and a killed worker's blast
+     * would fail with people still owed their copy.
      */
     public int $tries = 3;
 
@@ -141,7 +157,8 @@ final class SendBlast implements ShouldQueue
     ) {}
 
     /**
-     * Keep two workers from running one campaign's blast at the same time.
+     * Keep two workers from running one campaign's blast at the same time, for
+     * as long as the queue itself would leave the first one alone.
      *
      * The unique index is what makes a duplicate delivery impossible; this is
      * what stops the second worker doing the work at all, rather than doing it
@@ -152,6 +169,15 @@ final class SendBlast implements ShouldQueue
      * later attempt could ever pick up -- a send stuck forever, by a mechanism
      * added to make sending safer.
      *
+     * **And it lasts exactly the queue's own `retry_after` (D-139).** By the
+     * time the job is handed over again, a killed worker's lock is running out
+     * too, so the retry gets in and finishes. It can still be turned away once,
+     * because the lock is taken a moment after the job is; `releaseAfter`
+     * brings it back a minute later. The cost is that a send outlasting
+     * `retry_after` gets a second sender beside it, which a worker's
+     * `--timeout` below `retry_after` prevents, and which the claim keeps from
+     * writing to anybody twice.
+     *
      * @return list<object>
      */
     public function middleware(): array
@@ -159,7 +185,7 @@ final class SendBlast implements ShouldQueue
         return [
             (new WithoutOverlapping($this->campaignId.':blast:'.$this->blast->getKey()))
                 ->releaseAfter(60)
-                ->expireAfter(3600),
+                ->expireAfter($this->secondsUntilRetried()),
         ];
     }
 
@@ -226,6 +252,20 @@ final class SendBlast implements ShouldQueue
             'failure_reason' => Str::limit($exception->getMessage(), self::REASON_LIMIT),
             'finished_at' => now(),
         ])->save();
+    }
+
+    /**
+     * How long the queue waits before it hands this job to another worker.
+     *
+     * Asked of the connection the job is running on, which is not always the
+     * default one, and never answered with zero: see UNSTATED_RETRY_AFTER.
+     */
+    private function secondsUntilRetried(): int
+    {
+        $connection = $this->job?->getConnectionName() ?? config('queue.default');
+        $retryAfter = (int) config("queue.connections.{$connection}.retry_after");
+
+        return $retryAfter > 0 ? $retryAfter : self::UNSTATED_RETRY_AFTER;
     }
 
     /**

@@ -19,6 +19,7 @@ use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -559,6 +560,303 @@ function holdSendLock(Blast $blast, Tenant $campaign): Lock
 
     return app(CacheRepository::class)->lock($job->middleware()[0]->getLockKey($job), 60);
 }
+
+/*
+ * A worker killed partway through a send (D-139).
+ *
+ * The queue hands a job over again `retry_after` seconds after it was taken,
+ * and a try the lock turns away is still one of the job's three. A lock that
+ * outlives that wait therefore spends every try on being turned away, and the
+ * message fails with people still owed their copy.
+ *
+ * The kill is planted, never performed: the job reserved as a worker reserves
+ * it, its lock taken, some copies claimed, and nothing released. Those rows and
+ * that lock are all a killed process leaves behind.
+ */
+
+/**
+ * Leave a send exactly as a worker killed partway through it would.
+ *
+ * Takes the next waiting job for good, so the queue sees it reserved by nobody
+ * who will ever finish it. `$lockedAfter` is how many seconds passed between
+ * the reservation and the lock: a worker takes them in that order, and the
+ * lock's life starts at the second.
+ *
+ * @param  list<string>  $reached  who had been handed their copy
+ * @param  string|null  $unresolved  who was claimed and never heard of again
+ */
+function killWorkerPartway(Blast $blast, Tenant $campaign, array $reached, int $lockedAfter = 0, ?string $unresolved = null): void
+{
+    expect(app('queue')->connection('database')->pop('default'))->not->toBeNull('no job was waiting to be taken');
+
+    test()->travel($lockedAfter)->seconds();
+
+    // Asked of the middleware for its key and its length alike, so this is the
+    // lock the job would really have held.
+    $job = new SendBlast($blast, (string) $campaign->getKey());
+    $lock = $job->middleware()[0];
+
+    expect(app(CacheRepository::class)->lock($lock->getLockKey($job), $lock->expiresAfter)->get())
+        ->toBeTrue('the worker about to be killed could not take the lock, so it never sent anything');
+
+    $campaign->run(function () use ($blast, $reached, $unresolved): void {
+        foreach (array_filter([...$reached, $unresolved]) as $address) {
+            DB::table('blast_recipients')->insert([
+                'blast_id' => $blast->getKey(),
+                'supporter_id' => Supporter::query()->where('email', $address)->sole()->getKey(),
+                'sent_at' => $address === $unresolved ? null : now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        Blast::query()->whereKey($blast->getKey())->update(['status' => BlastStatus::Sending]);
+    });
+}
+
+/**
+ * Let the queue retry until it has nothing left to try, a minute apart.
+ *
+ * A minute because that is how long a try turned away by the lock waits. Stops
+ * once the job is gone, whether it finished or failed: which of the two is the
+ * caller's question.
+ */
+function runEveryRetryLeft(): void
+{
+    $jobs = DB::connection((string) config('tenancy.database.central_connection'))->table('jobs');
+
+    for ($tries = 0; $tries < 3 && $jobs->clone()->exists(); $tries++) {
+        QueueWorker::runNextJob();
+
+        test()->travel(61)->seconds();
+    }
+}
+
+/**
+ * Who the messages collected so far went to, one entry per message.
+ *
+ * @param  ArrayObject<int, Email>  $sent
+ * @return list<string>
+ */
+function addressesWrittenTo(ArrayObject $sent): array
+{
+    return array_values(array_map(
+        fn (Email $message): string => $message->getTo()[0]->getAddress(),
+        $sent->getArrayCopy(),
+    ));
+}
+
+test('a message whose worker was killed resumes, and everybody still owed a copy gets one', function (): void {
+    config(['queue.connections.database.retry_after' => 1954]);
+    $this->freezeSecond();
+
+    $sent = messagesSent();
+    $harbor = sendingCampaign('harbor-cleanup');
+
+    tenancy()->initialize($harbor);
+    $blast = committedBlastFor(['ama@harbor.test', 'bo@harbor.test', 'cai@harbor.test', 'dee@harbor.test']);
+    SendBlast::dispatch($blast, (string) $harbor->getKey());
+    tenancy()->end();
+
+    killWorkerPartway($blast, $harbor, reached: ['ama@harbor.test'], unresolved: 'bo@harbor.test');
+
+    $this->travel(1955)->seconds();
+    runEveryRetryLeft();
+
+    tenancy()->initialize($harbor);
+
+    expect($blast->fresh()->status)->toBe(BlastStatus::Sent)
+        // Exactly the two still owed one. Not Ama, who has it, and not Bo:
+        // nobody can know whether a copy claimed and never resolved went out,
+        // and a second one could not be recalled.
+        ->and(addressesWrittenTo($sent))->toEqualCanonicalizing(['cai@harbor.test', 'dee@harbor.test'])
+        ->and(DB::table('blast_recipients')->count())->toBe(4);
+
+    $unresolved = DB::table('blast_recipients')->whereNull('sent_at')->sole();
+
+    // And Bo's row still says neither, rather than being tidied into an answer.
+    expect($unresolved->supporter_id)->toBe(Supporter::query()->where('email', 'bo@harbor.test')->sole()->getKey())
+        ->and($unresolved->failure_reason)->toBeNull();
+});
+
+test('a retry that arrives just before the lock runs out is turned away once and then finishes', function (): void {
+    config(['queue.connections.database.retry_after' => 1954]);
+    $this->freezeSecond();
+
+    $sent = messagesSent();
+    $harbor = sendingCampaign('harbor-cleanup');
+
+    tenancy()->initialize($harbor);
+    $blast = committedBlastFor(['ama@harbor.test', 'bo@harbor.test', 'cai@harbor.test']);
+    SendBlast::dispatch($blast, (string) $harbor->getKey());
+    tenancy()->end();
+
+    killWorkerPartway($blast, $harbor, reached: ['ama@harbor.test'], lockedAfter: 2);
+
+    // 1,955 seconds after the job was taken and 1,953 after the lock was: the
+    // queue already offers the job and the lock still has a second to run.
+    $this->travel(1953)->seconds();
+    QueueWorker::runNextJob();
+
+    expect(addressesWrittenTo($sent))->toBe([]);
+
+    $this->travel(61)->seconds();
+    runEveryRetryLeft();
+
+    tenancy()->initialize($harbor);
+
+    expect($blast->fresh()->status)->toBe(BlastStatus::Sent)
+        ->and(addressesWrittenTo($sent))->toEqualCanonicalizing(['bo@harbor.test', 'cai@harbor.test']);
+});
+
+test('a message whose worker was killed twice finishes at the third attempt', function (): void {
+    config(['queue.connections.database.retry_after' => 1954]);
+    $this->freezeSecond();
+
+    $sent = messagesSent();
+    $harbor = sendingCampaign('harbor-cleanup');
+
+    tenancy()->initialize($harbor);
+    $blast = committedBlastFor(['ama@harbor.test', 'bo@harbor.test', 'cai@harbor.test']);
+    SendBlast::dispatch($blast, (string) $harbor->getKey());
+    tenancy()->end();
+
+    killWorkerPartway($blast, $harbor, reached: ['ama@harbor.test']);
+    $this->travel(1955)->seconds();
+
+    killWorkerPartway($blast, $harbor, reached: ['bo@harbor.test']);
+    $this->travel(1955)->seconds();
+
+    // One run and no more: this is the last of the job's three tries.
+    QueueWorker::runNextJob();
+
+    tenancy()->initialize($harbor);
+
+    expect($blast->fresh()->status)->toBe(BlastStatus::Sent)
+        ->and(addressesWrittenTo($sent))->toBe(['cai@harbor.test'])
+        ->and(DB::table('blast_recipients')->whereNotNull('sent_at')->count())->toBe(3);
+});
+
+test('one campaign\'s killed send neither holds up nor touches another campaign\'s message of the same id', function (): void {
+    config(['queue.connections.database.retry_after' => 1954]);
+    $this->freezeSecond();
+
+    $sent = messagesSent();
+    $harbor = sendingCampaign('harbor-cleanup');
+    $ridge = sendingCampaign('ridge-restoration');
+
+    tenancy()->initialize($harbor);
+    $harborBlast = committedBlastFor(['ama@harbor.test', 'bo@harbor.test']);
+    SendBlast::dispatch($harborBlast, (string) $harbor->getKey());
+
+    tenancy()->initialize($ridge);
+    $ridgeBlast = committedBlastFor(['cai@ridge.test', 'dee@ridge.test']);
+    SendBlast::dispatch($ridgeBlast, (string) $ridge->getKey());
+    tenancy()->end();
+
+    expect($harborBlast->getKey())->toBe($ridgeBlast->getKey());
+
+    killWorkerPartway($harborBlast, $harbor, reached: ['ama@harbor.test']);
+
+    // At once, with Harbor's lock left held by a worker that no longer exists.
+    QueueWorker::runNextJob();
+
+    expect(addressesWrittenTo($sent))->toEqualCanonicalizing(['cai@ridge.test', 'dee@ridge.test']);
+
+    $this->travel(1955)->seconds();
+    runEveryRetryLeft();
+
+    // Harbor's resumes for the one person it still owed, and Ridge's people
+    // hear nothing more.
+    expect(addressesWrittenTo($sent))->toEqualCanonicalizing(['cai@ridge.test', 'dee@ridge.test', 'bo@harbor.test'])
+        ->and($harbor->run(fn () => $harborBlast->fresh()->status))->toBe(BlastStatus::Sent)
+        ->and($ridge->run(fn () => $ridgeBlast->fresh()->status))->toBe(BlastStatus::Sent);
+});
+
+test('a second worker that takes over a send still running writes to nobody twice', function (): void {
+    // The cost of a lock that lasts only `retry_after`: a send that outlasts it
+    // is picked up by a second worker while the first is still going. Deployed,
+    // the worker's own timeout ends a send before that. Here it is made to
+    // happen, because the claim has to hold when it does.
+    config(['queue.connections.database.retry_after' => 90]);
+    $this->freezeSecond();
+
+    $sent = messagesSent();
+    $harbor = sendingCampaign('harbor-cleanup');
+    $everybody = ['ama@harbor.test', 'bo@harbor.test', 'cai@harbor.test', 'dee@harbor.test', 'eli@harbor.test'];
+
+    tenancy()->initialize($harbor);
+    $blast = committedBlastFor($everybody);
+    SendBlast::dispatch($blast, (string) $harbor->getKey());
+    tenancy()->end();
+
+    $bySecondWorker = null;
+
+    Event::listen(MessageSent::class, function () use ($sent, $harbor, &$bySecondWorker): void {
+        // Once, at the first worker's second copy: handed over, and not yet
+        // recorded as sent.
+        if ($bySecondWorker !== null || count($sent) !== 2) {
+            return;
+        }
+
+        $bySecondWorker = 0;
+        $this->travel(91)->seconds();
+
+        tenancy()->end();
+        QueueWorker::runNextJob();
+        tenancy()->initialize($harbor);
+
+        $bySecondWorker = count($sent) - 2;
+    });
+
+    QueueWorker::runNextJob();
+
+    tenancy()->initialize($harbor);
+
+    // The second worker really did send, so "nobody twice" below is a claim
+    // that held rather than a second worker that never got in.
+    expect($bySecondWorker)->toBe(3)
+        ->and(addressesWrittenTo($sent))->toEqualCanonicalizing($everybody)
+        ->and($blast->fresh()->status)->toBe(BlastStatus::Sent)
+        ->and(DB::table('blast_recipients')->whereNotNull('sent_at')->count())->toBe(5);
+});
+
+test('the send lock lasts as long as the connection running the job waits before retrying it', function (): void {
+    config([
+        'queue.connections.database.retry_after' => 1954,
+        'queue.connections.another' => ['retry_after' => 777],
+    ]);
+
+    $lockedFor = function (?string $connection): int {
+        $job = new SendBlast(new Blast, 'a-campaign');
+
+        if ($connection !== null) {
+            $job->setJob(new SyncJob(app(), '{}', $connection, 'default'));
+        }
+
+        return $job->middleware()[0]->expiresAfter;
+    };
+
+    // The running connection's own, not whichever one is the default.
+    expect($lockedFor('database'))->toBe(1954)
+        ->and($lockedFor('another'))->toBe(777)
+        ->and($lockedFor(null))->toBe(1954);
+});
+
+test('the send lock always runs out, whatever the connection says about retrying', function (array $connection): void {
+    config(['queue.connections.another' => $connection]);
+
+    $job = new SendBlast(new Blast, 'a-campaign');
+    $job->setJob(new SyncJob(app(), '{}', 'another', 'default'));
+
+    // Zero is a lock that never expires, so a killed worker would leave a
+    // message that no later attempt could ever pick up.
+    expect($job->middleware()[0]->expiresAfter)->toBeGreaterThan(0);
+})->with([
+    'no value, as `sync` has none' => [['driver' => 'sync']],
+    'null' => [['retry_after' => null]],
+    'zero' => [['retry_after' => 0]],
+]);
 
 /*
  * The way out, in the message (D-16).
