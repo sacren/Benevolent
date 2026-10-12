@@ -10,6 +10,7 @@ use App\Donations\LateInformation;
 use App\Donations\RecordRetention;
 use App\Http\Requests\Donations\RecordContributionRequest;
 use App\Models\Contribution;
+use App\Models\ContributionCorrection;
 use App\Models\Contributor;
 use App\Models\ContributorAnswer;
 use App\Models\FollowUpRequest;
@@ -22,7 +23,8 @@ use Inertia\Response;
 
 /**
  * The contributions a campaign received, and recording one (D-101): owners
- * record and list, Staff neither.
+ * record and list, Staff neither. Putting one right is
+ * ContributionCorrectionController's.
  *
  * **Authority is asked of ContributionPolicy**, never of a permission string and
  * never of a `can:` middleware on the route, for the reason every controller
@@ -55,6 +57,13 @@ class ContributionController extends Controller
      * report that covers the contribution when App\Donations\LateInformation
      * says information arrived after it was filed (D-125).
      *
+     * Every rule reads the amount and date as they stand (D-141). A corrected
+     * contribution also carries each earlier pair, what its follow-up read as
+     * first typed, and `filed_before_correction`, the recorded reports
+     * Contribution::filedBeforeCorrection() names (D-144). **Nothing about
+     * reports is worked out for one never corrected**, which is most of the
+     * page's added cost (D-140).
+     *
      * **Unpaginated, because the rule needs every row.** The aggregate for one
      * contribution depends on every earlier one from the same source in its
      * cycle, so the whole table is read once and the rule run over it. Trigger
@@ -67,7 +76,7 @@ class ContributionController extends Controller
         $this->authorize('viewAny', Contribution::class);
 
         $contributions = Contribution::query()
-            ->with(['contributor.contributions', 'contributor.answers', 'followUpRequests' => fn ($requests) => $requests->orderBy('requested_on')->orderBy('id')])
+            ->with(['corrections', 'contributor.contributions.corrections', 'contributor.answers', 'followUpRequests' => fn ($requests) => $requests->orderBy('requested_on')->orderBy('id')])
             ->orderByDesc('received_on')
             ->orderByDesc('id')
             ->get();
@@ -94,6 +103,8 @@ class ContributionController extends Controller
                     'filed_on' => $rule['kept_by']->filed_on->format('Y-m-d'),
                 ],
                 'erasable' => $rule['erasable'],
+                'earlier_date' => $rule['earlier_date'],
+                'amendment_unread' => $rule['amendment_unread'],
             ];
         }
 
@@ -103,8 +114,13 @@ class ContributionController extends Controller
 
                 return [
                     'id' => $contribution->id,
-                    'amount_cents' => $contribution->amount_cents,
-                    'received_on' => $contribution->received_on->format('Y-m-d'),
+                    ...$contribution->typed(),
+                    'corrections' => array_values($contribution->corrections->map(fn (ContributionCorrection $correction): array => [
+                        'id' => $correction->id,
+                        'amount_cents' => $correction->amount_cents,
+                        'received_on' => $correction->received_on->format('Y-m-d'),
+                        'corrected_on' => $correction->correctedOn(),
+                    ])->all()),
                     ...$itemization[$contribution->id],
                     ...$recordkeeping[$contribution->id],
                     'follow_up_due_by' => $followUp['follow_up_due_by'],
@@ -118,6 +134,8 @@ class ContributionController extends Controller
                         'meets_rule' => $followUp['requests_meeting_the_rule'][$index],
                     ])->all()),
                     'filed_before_answer' => $this->filedBeforeAnswer($contribution, $itemization[$contribution->id]['itemized'], $filings, $today),
+                    'first_typed_follow_up' => $contribution->firstTypedFollowUp(),
+                    'filed_before_correction' => $this->filedBeforeCorrection($contribution, $filings),
                     'contributor' => [
                         'id' => $contribution->contributor->id,
                         'name' => $contribution->contributor->name,
@@ -167,6 +185,28 @@ class ContributionController extends Controller
             'report_type' => $filing->report_type->value,
             'filed_on' => $filing->filed_on->format('Y-m-d'),
             'arrived_on' => $arrivedOn,
+        ];
+    }
+
+    /**
+     * The day this contribution was last corrected, and the recorded reports
+     * that cover a date it ever had and were filed before then, or null when
+     * there are none (D-144).
+     *
+     * @param  list<ReportFiling>  $filings  every filing the campaign recorded
+     * @return array{corrected_on: string, reports: list<array{report_type: string, filed_on: string}>}|null
+     */
+    private function filedBeforeCorrection(Contribution $contribution, array $filings): ?array
+    {
+        $reports = $contribution->filedBeforeCorrection($filings);
+        $last = $contribution->corrections->last();
+
+        return $last === null || $reports === [] ? null : [
+            'corrected_on' => $last->correctedOn(),
+            'reports' => array_map(fn (ReportFiling $filing): array => [
+                'report_type' => $filing->report_type->value,
+                'filed_on' => $filing->filed_on->format('Y-m-d'),
+            ], $reports),
         ];
     }
 

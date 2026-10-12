@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\ContributionCorrection;
 use App\Models\Contributor;
 use App\Models\ContributorAnswer;
 use App\Models\FollowUpRequest;
@@ -31,15 +32,16 @@ class ContributorController extends Controller
     use AuthorizesRequests;
 
     /**
-     * Delete the contributor's answers and follow-up requests, then their
-     * contributions, then the contributor, in one transaction: the order the
-     * schema's `restrictOnDelete` keys require (Phase 14 Step 2 check 5, Phase
-     * 15 Step 4 check 4).
+     * Delete the contributor's answers, follow-up requests and corrections,
+     * then their contributions, then the contributor, in one transaction: the
+     * order the schema's `restrictOnDelete` keys require (Phase 14 Step 2
+     * check 5, Phase 15 Step 4 check 4).
      *
      * **The contributor row is locked first and the rule read under the
      * lock**, so a contribution recorded for them while the erasure runs either
      * commits before the rule is read, and is counted, or waits for the
-     * erasure and then finds no contributor.
+     * erasure and then finds no contributor. A correction takes the same lock
+     * (Contribution::correct()), because it can move how long they are kept.
      */
     public function destroy(Contributor $contributor): RedirectResponse
     {
@@ -51,14 +53,17 @@ class ContributorController extends Controller
 
             if (! $retention['erasable']) {
                 throw ValidationException::withMessages([
-                    'contributor' => $retention['uncovered']
-                        ? __('A contribution from this contributor is not yet covered by a recorded report.')
-                        : __('These records are kept through :date.', ['date' => $retention['kept_through']]),
+                    'contributor' => match (true) {
+                        ($retention['earlier_date']['covered'] ?? null) === false => __('An earlier date of receipt, :date, is not yet covered by a recorded report.', ['date' => $retention['earlier_date']['received_on']]),
+                        $retention['uncovered'] => __('A contribution from this contributor is not yet covered by a recorded report.'),
+                        default => __('These records are kept through :date.', ['date' => $retention['kept_through']]),
+                    },
                 ]);
             }
 
             ContributorAnswer::query()->where('contributor_id', $locked->id)->delete();
             FollowUpRequest::query()->whereIn('contribution_id', $locked->contributions()->select('id'))->delete();
+            ContributionCorrection::query()->whereIn('contribution_id', $locked->contributions()->select('id'))->delete();
             $locked->contributions()->delete();
             $locked->delete();
         });

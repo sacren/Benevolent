@@ -34,11 +34,16 @@ use DateTimeImmutable;
  * any request met the rule, reads as `answered`** (D-130): there is nothing
  * left to request. That is the product's own reading of "to obtain the missing
  * information" (11 CFR 104.7(b)(2)); nothing read speaks to it.
- * A request dated before the receipt, and a telephone request without the
- * memorandum it needs, are refused where the request is recorded
- * (App\Http\Requests\Donations\RecordFollowUpRequest), so neither reaches here. The request's content
- * ("clear and conspicuous", no additional solicitation) cannot be read by the
- * product and is not judged. Nothing here is legal advice.
+ * **A request dated before the receipt does not meet the rule** (D-141),
+ * because the rule asks for "at least one effort after the receipt of the
+ * contribution" (11 CFR 104.7(b)(2), read 2026-12-28); one made on the day of
+ * receipt does, since which came first is not recorded. The form refuses such
+ * a request (App\Http\Requests\Donations\RecordFollowUpRequest), so only a
+ * date of receipt corrected afterwards leaves one here. A telephone request
+ * without the memorandum it needs is refused there too, and never reaches
+ * here. The request's content ("clear and conspicuous", no additional
+ * solicitation) cannot be read by the product and is not judged. Nothing here
+ * is legal advice.
  */
 final class BestEffortsFollowUp
 {
@@ -76,7 +81,8 @@ final class BestEffortsFollowUp
         $dueBy = (new DateTimeImmutable($receivedOn))->modify('+'.self::DAYS.' days')->format('Y-m-d');
 
         $meeting = array_map(
-            fn (array $request): bool => $request['requested_on'] <= $dueBy
+            fn (array $request): bool => $request['requested_on'] >= $receivedOn
+                && $request['requested_on'] <= $dueBy
                 && ($request['method'] !== FollowUpMethod::Mail || $request['envelope_enclosed'] === true),
             $requests,
         );

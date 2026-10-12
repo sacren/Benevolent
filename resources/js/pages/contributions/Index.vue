@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { usePermissions } from '@/composables/usePermissions';
 import { reportTypeLabels } from '@/lib/reportTypes';
 import { create, index } from '@/routes/contributions';
+import { create as correctContribution } from '@/routes/contributions/corrections';
 import { create as recordFollowUp } from '@/routes/contributions/follow-ups';
 import { create as recordAnswer } from '@/routes/contributors/answers';
 import { index as reportFilings } from '@/routes/report-filings';
@@ -76,6 +77,34 @@ function describeAnswer(
     return `${answer.received_on}: ${answer.declined ? 'declined' : gave}`;
 }
 
+/**
+ * One earlier pair of values as a line of text, for describeFollowUp()'s
+ * reason. The list is in the order they were replaced, so its first is what
+ * was first typed (D-140).
+ */
+function describeCorrection(
+    correction: Contribution['corrections'][number],
+    position: number,
+): string {
+    const label = position === 0 ? 'First typed' : 'Then';
+
+    return `${label}: ${money(correction.amount_cents)}, received ${correction.received_on}, corrected ${correction.corrected_on}`;
+}
+
+/**
+ * The reports filed before a correction as one phrase, for the same reason.
+ */
+function describeReports(
+    reports: NonNullable<Contribution['filed_before_correction']>['reports'],
+): string {
+    return reports
+        .map(
+            (report) =>
+                `the ${reportTypeLabels[report.report_type]} report filed ${report.filed_on}`,
+        )
+        .join(' and ');
+}
+
 defineOptions({
     layout: {
         breadcrumbs: [{ title: 'Contributions', href: index() }],
@@ -126,7 +155,10 @@ defineOptions({
             what was missing within the 30 days, before a request met the rule.
             The two totals part on January 1 and the day after election day, so
             a contribution can owe a follow-up without having to be identified,
-            or the reverse. This is arithmetic, not legal advice.
+            or the reverse. A corrected contribution is read everywhere by its
+            right amount and date, and what was first typed stays beside it. A
+            correction can change what the same contributor's other
+            contributions read here. This is arithmetic, not legal advice.
         </p>
 
         <div
@@ -279,6 +311,44 @@ defineOptions({
                                             .kept_by.filed_on
                                     }}</template
                                 >
+                                <!--
+                                    What keeps them when the dates that stand
+                                    would not, and what was looked for and not
+                                    found (D-142).
+                                -->
+                                <div
+                                    v-if="
+                                        contribution.contributor.retention
+                                            .earlier_date !== null
+                                    "
+                                    class="max-w-xs"
+                                    :data-test="`contributor-earlier-date-${contribution.id}`"
+                                >
+                                    An earlier date of receipt,
+                                    {{
+                                        contribution.contributor.retention
+                                            .earlier_date.received_on
+                                    }},
+                                    {{
+                                        contribution.contributor.retention
+                                            .earlier_date.covered
+                                            ? 'is what keeps them this long.'
+                                            : 'keeps them until a recorded report covers it.'
+                                    }}
+                                </div>
+                                <div
+                                    v-if="
+                                        contribution.contributor.retention
+                                            .amendment_unread
+                                    "
+                                    class="max-w-xs"
+                                    :data-test="`contributor-amendment-unread-${contribution.id}`"
+                                >
+                                    A corrected contribution was covered by a
+                                    report already filed. This product does not
+                                    know whether an amended report starts the
+                                    three years again.
+                                </div>
                             </div>
                             <!--
                                 Offered only once the records are no longer
@@ -314,6 +384,34 @@ defineOptions({
                         </td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
                             {{ money(contribution.amount_cents) }}
+                            <!--
+                                Every value it held before, the one first typed
+                                first (D-140).
+                            -->
+                            <ul
+                                v-if="contribution.corrections.length > 0"
+                                class="mt-1 text-muted-foreground"
+                                :data-test="`contribution-corrections-${contribution.id}`"
+                            >
+                                <li
+                                    v-for="(
+                                        correction, position
+                                    ) in contribution.corrections"
+                                    :key="correction.id"
+                                >
+                                    {{
+                                        describeCorrection(correction, position)
+                                    }}
+                                </li>
+                            </ul>
+                            <div>
+                                <Link
+                                    :href="correctContribution(contribution.id)"
+                                    class="text-sm underline underline-offset-4"
+                                    :data-test="`correct-contribution-${contribution.id}`"
+                                    >Correct</Link
+                                >
+                            </div>
                         </td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
                             {{ money(contribution.aggregate_cents) }}
@@ -421,6 +519,63 @@ defineOptions({
                                 }}. For that, 11 CFR 104.7(b)(4) asks for a memo
                                 Schedule A with the next regularly scheduled
                                 report, or an amendment to the one filed.
+                            </div>
+                            <div
+                                v-if="
+                                    contribution.first_typed_follow_up !== null
+                                "
+                                class="mt-1 max-w-xs text-muted-foreground"
+                                :data-test="`first-typed-follow-up-${contribution.id}`"
+                            >
+                                As first typed:
+                                {{
+                                    followUpLabels[
+                                        contribution.first_typed_follow_up
+                                            .follow_up
+                                    ]
+                                }}, read on the day it was corrected,
+                                {{ contribution.first_typed_follow_up.read_on }}
+                            </div>
+                            <!--
+                                A dated fact, not a task (D-144), in the FEC's
+                                two sentences and no more (Filing amendments,
+                                read 2026-12-28): the product holds no report's
+                                contents, so it cannot say one was wrong or has
+                                been amended, and nothing takes this away.
+                            -->
+                            <div
+                                v-if="
+                                    contribution.filed_before_correction !==
+                                    null
+                                "
+                                class="mt-1 max-w-xs text-muted-foreground"
+                                :data-test="`filed-before-correction-${contribution.id}`"
+                            >
+                                Corrected
+                                {{
+                                    contribution.filed_before_correction
+                                        .corrected_on
+                                }}, after
+                                {{
+                                    describeReports(
+                                        contribution.filed_before_correction
+                                            .reports,
+                                    )
+                                }}, covering a date it had. The FEC's
+                                <a
+                                    href="https://www.fec.gov/help-candidates-and-committees/filing-amendments/"
+                                    class="underline underline-offset-4"
+                                    >Filing amendments</a
+                                >
+                                page says: “The committee must file an amended
+                                report if it: Discovers that an earlier report
+                                contained erroneous information”. “If there is a
+                                change in the committee’s amended report, such
+                                as increased or decreased activity that affects
+                                cash on hand, aggregate or election
+                                cycle-to-date figures, the committee must also
+                                amend any subsequent reports affected by the
+                                change.”
                             </div>
                         </td>
                     </tr>

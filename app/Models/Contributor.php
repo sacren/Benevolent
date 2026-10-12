@@ -38,8 +38,8 @@ use Illuminate\Support\Collection;
  * committee keeps these records "for three years from the filing date of the
  * report to which they relate". **The one way out is an erasure** (deferral 37):
  * once retention() says the three years have passed, an owner's act (D-119)
- * deletes the answers, the follow-up requests, the contributions and this row,
- * in that order (D-118). Nothing here is legal advice.
+ * deletes the answers, the follow-up requests, the corrections, the
+ * contributions and this row, in that order (D-118). Nothing here is legal advice.
  *
  * Like Supporter, it names no connection, so it lives in the campaign's own
  * database.
@@ -174,23 +174,77 @@ class Contributor extends Model
      * erased, and whether a contribution no recorded report covers is what
      * keeps them.
      *
+     * **Every date a contribution ever had is asked, not only the one that
+     * stands** (D-142), and the longest answer wins: erasing too soon cannot
+     * be repaired. `earlier_date` is the date since corrected that keeps the
+     * records longer than the dates that stand would, and whether a recorded
+     * report covers it; null when none does. `amendment_unread` is whether a
+     * recorded report covers a corrected contribution and was filed before the
+     * correction (Contribution::filedBeforeCorrection()), so that an amended
+     * one may follow. **Whether that starts the three years again was looked
+     * for and not found** (11 CFR 102.9(c), 104.14(b) and 104.18, and the FEC's
+     * guide for congressional candidates, read 2026-12-28), so nothing is
+     * computed from it and the page says the product does not know.
+     *
      * @param  list<ReportFiling>  $filings  every filing the campaign recorded
      * @param  string  $today  `Y-m-d`
-     * @return array{kept_through: string|null, kept_by: ReportFiling|null, erasable: bool, uncovered: bool}
+     * @return array{kept_through: string|null, kept_by: ReportFiling|null, erasable: bool, uncovered: bool, earlier_date: array{received_on: string, covered: bool}|null, amendment_unread: bool}
      */
     public function retention(array $filings, string $today): array
     {
-        $rule = RecordRetention::of(
-            array_values($this->contributions->map(fn (Contribution $contribution): string => $contribution->received_on->format('Y-m-d'))->all()),
-            array_map(fn (ReportFiling $filing): array => $filing->retentionInput(), $filings),
-            $today,
-        );
+        $receivedOn = array_values($this->contributions->flatMap(fn (Contribution $contribution): array => $contribution->everyReceivedOn())->all());
+        $inputs = array_map(fn (ReportFiling $filing): array => $filing->retentionInput(), $filings);
+        $rule = RecordRetention::of($receivedOn, $inputs, $today);
 
         return [
             'kept_through' => $rule['kept_through'],
             'kept_by' => $rule['kept_by'] === null ? null : $filings[$rule['kept_by']],
             'erasable' => $rule['erasable'],
             'uncovered' => in_array(null, $rule['covered_by'], true),
+            'earlier_date' => $this->earlierDateKeeping($receivedOn, $rule, $inputs, $today),
+            'amendment_unread' => $this->contributions->contains(fn (Contribution $contribution): bool => $contribution->filedBeforeCorrection($filings) !== []),
+        ];
+    }
+
+    /**
+     * The date since corrected that keeps the records longer than the dates
+     * that stand would, the latest of them when several do.
+     *
+     * @param  list<string>  $receivedOn  every date the contributions ever had
+     * @param  array{covered_by: list<int|null>, kept_through: string|null, kept_by: int|null, erasable: bool}  $rule  App\Donations\RecordRetention read for them
+     * @param  list<array{close_of_books: string, filed_on: string}>  $filings
+     * @return array{received_on: string, covered: bool}|null
+     */
+    private function earlierDateKeeping(array $receivedOn, array $rule, array $filings, string $today): ?array
+    {
+        if ($this->contributions->every(fn (Contribution $contribution): bool => $contribution->corrections->isEmpty())) {
+            return null;
+        }
+
+        $standing = RecordRetention::of(
+            array_values($this->contributions->map(fn (Contribution $contribution): string => $contribution->received_on->format('Y-m-d'))->all()),
+            $filings,
+            $today,
+        );
+
+        // A contribution not yet covered keeps the records by itself.
+        if (in_array(null, $standing['covered_by'], true)) {
+            return null;
+        }
+
+        $uncovered = in_array(null, $rule['covered_by'], true);
+
+        if (! $uncovered && $rule['kept_through'] === $standing['kept_through']) {
+            return null;
+        }
+
+        // Never empty: were every one of these dates one that stands, the two
+        // answers above would have agreed.
+        $keeping = array_keys($rule['covered_by'], $uncovered ? null : $rule['kept_by'], true);
+
+        return [
+            'received_on' => (string) collect($keeping)->map(fn (int $index): string => $receivedOn[$index])->max(),
+            'covered' => ! $uncovered,
         ];
     }
 }

@@ -54,11 +54,15 @@ export type FiledBeforeAnswer = {
 
 /**
  * How long a contributor's records are kept, as App\Donations\RecordRetention
- * computes it from every contribution and the recorded filings: through the
- * third anniversary of the latest covering report's filing date, `kept_by`,
- * and erasable the day after (deferral 37). Both null when no recorded report
- * covers any contribution yet; `erasable` is false while any contribution is
- * uncovered.
+ * computes it from every date every contribution ever had (D-142) and the
+ * recorded filings: through the third anniversary of the latest covering
+ * report's filing date, `kept_by`, and erasable the day after (deferral 37).
+ * Both null when no recorded report covers any contribution yet; `erasable` is
+ * false while any of those dates is uncovered. `earlier_date` is a date since
+ * corrected that keeps the records longer than the dates that stand would, and
+ * whether a recorded report covers it. `amendment_unread` is whether a report
+ * covering a corrected contribution was filed before the correction: the
+ * product does not know whether an amended one starts the three years again.
  */
 export type ContributorRetention = {
     kept_through: string | null;
@@ -68,6 +72,29 @@ export type ContributorRetention = {
         filed_on: string;
     } | null;
     erasable: boolean;
+    earlier_date: { received_on: string; covered: boolean } | null;
+    amendment_unread: boolean;
+};
+
+/**
+ * The amount and the date of receipt a contribution held until the day they
+ * were corrected (D-140). The first of them is what was first typed.
+ */
+export type ContributionCorrection = {
+    id: number;
+    amount_cents: number;
+    received_on: string;
+    corrected_on: string;
+};
+
+/**
+ * The recorded reports that cover a date a corrected contribution ever had and
+ * were filed before the day of its last correction (D-144). Never that one was
+ * wrong, or has been amended: the product holds no report's contents.
+ */
+export type FiledBeforeCorrection = {
+    corrected_on: string;
+    reports: { report_type: ReportType; filed_on: string }[];
 };
 
 /**
@@ -82,11 +109,16 @@ export type ContributorRetention = {
  * the election-cycle aggregate, not the calendar year's, so it and
  * `identification_incomplete` can disagree either way (D-122). Amounts are
  * whole cents.
+ *
+ * The amount and date are as they stand, and every computed value reads them
+ * (D-141). `first_typed_follow_up` is what the follow-up read with the values
+ * first typed, on the day they were first corrected; null when they never were.
  */
 export type Contribution = {
     id: number;
     amount_cents: number;
     received_on: string;
+    corrections: ContributionCorrection[];
     cycle: number;
     aggregate_cents: number;
     itemized: boolean;
@@ -97,6 +129,11 @@ export type Contribution = {
     follow_up: FollowUpStatus;
     follow_up_requests: FollowUpRecord[];
     filed_before_answer: FiledBeforeAnswer | null;
+    first_typed_follow_up: {
+        follow_up: FollowUpStatus;
+        read_on: string;
+    } | null;
+    filed_before_correction: FiledBeforeCorrection | null;
     contributor: ContributionSource;
 };
 
@@ -138,6 +175,14 @@ export type FollowUpSubject = {
     received_on: string;
     contributor_name: string;
     follow_up_due_by: string | null;
+};
+
+/** The contribution the correction form names, holding what stands. */
+export type CorrectionSubject = {
+    id: number;
+    amount_cents: number;
+    received_on: string;
+    contributor_name: string;
 };
 
 /** A contributor the form offers, with the address that tells two of one name apart. */

@@ -179,7 +179,8 @@ enum Permission: string
     case SendBlasts = 'send-blasts';
 
     /**
-     * See the contributions the campaign has received, and record one (D-101).
+     * See the contributions the campaign has received, record one (D-101) and
+     * put one right (D-138).
      *
      * Owner-only, and the first permission withheld on what the record *holds*
      * rather than on what an act does. A contributor row carries a street

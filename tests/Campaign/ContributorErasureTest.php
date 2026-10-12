@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Donations\FollowUpMethod;
 use App\Donations\ReportType;
 use App\Models\Contribution;
+use App\Models\ContributionCorrection;
 use App\Models\Contributor;
 use App\Models\ContributorAnswer;
 use App\Models\FollowUpRequest;
@@ -79,6 +80,16 @@ test('an owner erases an erasable contributor, with every contribution, follow-u
         ->and(campaignColumnsHolding('Zebulon Works'))->toBe(['contributor_answers.employer'])
         ->and(campaignColumnsHolding('Bartholomew Quill'))->toBe(['contributors.name', 'follow_up_requests.memo']);
 
+    // Each corrected twice, on the days they were given, so an erasure that
+    // reaches only one correction, or everybody's, is seen.
+    foreach ([$second, $keptContribution] as $contribution) {
+        $contribution->correct(4100, $contribution->received_on->format('Y-m-d'));
+        $contribution->correct(4200, $contribution->received_on->format('Y-m-d'));
+    }
+    expect(ContributionCorrection::query()->count())->toBe(4)
+        // A correction is no home of the person.
+        ->and(campaignColumnsHolding('Imogen Threadneedle'))->toBe(['contributors.name', 'follow_up_requests.memo']);
+
     $this->travelTo('2028-04-16 12:00:00');
 
     $this->actingAs(User::factory()->owner()->create())
@@ -96,6 +107,7 @@ test('an owner erases an erasable contributor, with every contribution, follow-u
     $this->assertModelMissing($request);
     $this->assertModelMissing($answer);
     $this->assertModelMissing($laterAnswer);
+    expect(ContributionCorrection::query()->pluck('contribution_id')->all())->toBe([$keptContribution->getKey(), $keptContribution->getKey()]);
     $this->assertModelExists($kept);
     $this->assertModelExists($keptContribution);
     $this->assertModelExists($keptRequest);
@@ -173,15 +185,80 @@ test('the contributions list shows each contributor\'s retention, and the filing
         'kept_through' => '2028-04-15',
         'kept_by' => ['report_type' => 'april_quarterly', 'close_of_books' => '2025-03-31', 'filed_on' => '2025-04-15'],
         'erasable' => true,
+        'earlier_date' => null,
+        'amendment_unread' => false,
     ])->and($retention($props['contributions'], 'Ben Kept'))->toBe([
         'kept_through' => '2028-07-15',
         'kept_by' => ['report_type' => 'july_quarterly', 'close_of_books' => '2025-06-30', 'filed_on' => '2025-07-15'],
         'erasable' => false,
+        'earlier_date' => null,
+        'amendment_unread' => false,
     ])->and($retention($props['contributions'], 'Cy Uncovered'))->toBe([
         'kept_through' => null,
         'kept_by' => null,
         'erasable' => false,
+        'earlier_date' => null,
+        'amendment_unread' => false,
     ]);
+});
+
+test('records are kept for the longest that any date a contribution ever had requires (D-142)', function (string $typed, string $right, ?array $earlier): void {
+    // Kept through 2028-07-15 either way: by the date first typed, or by the
+    // right one. Read from the corrected date alone, the first would be
+    // erasable three months sooner.
+    $contributor = Contributor::factory()->create();
+    $contribution = Contribution::factory()->for($contributor)->create(['received_on' => $typed]);
+    $this->travelTo('2025-08-01 12:00:00');
+    $contribution->correct($contribution->amount_cents, $right);
+    $owner = User::factory()->owner()->create();
+    $erase = fn () => $this->actingAs($owner)->delete($this->campaignUrl('contributors/'.$contributor->getKey()));
+
+    $this->travelTo('2028-07-15 23:59:00');
+    $retention = $this->actingAs($owner)->get($this->campaignUrl('contributions'))->assertOk()->inertiaProps('contributions.0.contributor.retention');
+
+    expect($retention)->toBe([
+        'kept_through' => '2028-07-15',
+        'kept_by' => ['report_type' => 'july_quarterly', 'close_of_books' => '2025-06-30', 'filed_on' => '2025-07-15'],
+        'erasable' => false,
+        'earlier_date' => $earlier,
+        'amendment_unread' => true,
+    ]);
+    $erase()->assertInvalid(['contributor' => 'These records are kept through 2028-07-15.']);
+    $this->assertModelExists($contributor);
+
+    $this->travelTo('2028-07-16 00:01:00');
+    $erase()->assertRedirect(route('contributions.index'))->assertSessionHasNoErrors();
+    $this->assertModelMissing($contributor);
+})->with([
+    'typed in July\'s period, right in April\'s' => ['2025-04-01', '2025-03-31', ['received_on' => '2025-04-01', 'covered' => true]],
+    'typed in April\'s, right in July\'s' => ['2025-03-31', '2025-04-01', null],
+]);
+
+test('an earlier date no recorded report covers keeps the records, and the owner is told which', function (): void {
+    $contributor = Contributor::factory()->create();
+    $contribution = Contribution::factory()->for($contributor)->create(['received_on' => '2025-07-01']);
+    $this->travelTo('2025-08-01 12:00:00');
+    $contribution->correct($contribution->amount_cents, '2025-02-10');
+    $owner = User::factory()->owner()->create();
+
+    // A day past what the page would otherwise say the records are kept through.
+    $this->travelTo('2028-04-16 12:00:00');
+
+    expect($this->actingAs($owner)->get($this->campaignUrl('contributions'))->assertOk()->inertiaProps('contributions.0.contributor.retention'))
+        ->toMatchArray(['kept_through' => '2028-04-15', 'erasable' => false, 'earlier_date' => ['received_on' => '2025-07-01', 'covered' => false]]);
+
+    $this->actingAs($owner)->delete($this->campaignUrl('contributors/'.$contributor->getKey()))
+        ->assertInvalid(['contributor' => 'An earlier date of receipt, 2025-07-01, is not yet covered by a recorded report.']);
+    $this->assertModelExists($contributor);
+});
+
+test('a correction no filed report covers says nothing about amending one', function (): void {
+    $contribution = Contribution::factory()->create(['received_on' => '2025-07-02']);
+    $this->travelTo('2025-08-01 12:00:00');
+    $contribution->correct($contribution->amount_cents + 100, '2025-07-02');
+
+    expect($this->actingAs(User::factory()->owner()->create())->get($this->campaignUrl('contributions'))->assertOk()->inertiaProps('contributions.0.contributor.retention'))
+        ->toMatchArray(['earlier_date' => null, 'amendment_unread' => false]);
 });
 
 test('a refused erasure puts nothing of the contributor in the application log (deferral 34)', function (): void {

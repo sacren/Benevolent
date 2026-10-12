@@ -22,9 +22,10 @@ use App\Donations\FollowUpMethod;
  * the rule, reads `answered` (D-130), the product's own reading: nothing read
  * speaks to information that arrives before it is asked for.
  *
- * The rule discriminates on six things, and every one has a fixture on each
- * side: owed against not owed, the thirtieth day against the thirty-first (for
- * the request and for today), thirty days against a month (across February, in
+ * The rule discriminates on seven things, and every one has a fixture on each
+ * side: owed against not owed, a request on the day of receipt against the day
+ * before it, the thirtieth day against the thirty-first (for the request and
+ * for today), thirty days against a month (across February, in
  * a common year and a leap year), a mailed request with an envelope against one
  * without, one timely request among late ones against late ones only, and an
  * answer complete by the thirtieth day against one complete after it.
@@ -69,13 +70,15 @@ test('with no request recorded, the follow-up is due through the thirtieth day a
     'the thirty-first day' => ['2026-04-01', 'missed'],
 ]);
 
-test('a request made by the thirtieth day meets the rule, and one made on the thirty-first does not', function (string $requestedOn, bool $meets, string $status): void {
+test('a request made from the day of receipt through the thirtieth day meets the rule, and one outside them does not', function (string $requestedOn, bool $meets, string $status): void {
     expect(BestEffortsFollowUp::of('2026-03-01', true, [followUpRequest($requestedOn)], '2026-06-01'))->toBe([
         'follow_up_due_by' => '2026-03-31',
         'follow_up' => $status,
         'requests_meeting_the_rule' => [$meets],
     ]);
 })->with([
+    // Only a date of receipt corrected later can leave one behind (D-141).
+    'the day before receipt' => ['2026-02-28', false, 'missed'],
     'the day of receipt' => ['2026-03-01', true, 'met'],
     'the thirtieth day' => ['2026-03-31', true, 'met'],
     'the thirty-first day' => ['2026-04-01', false, 'missed'],

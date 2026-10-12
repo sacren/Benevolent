@@ -114,6 +114,26 @@ test('the due follow-ups are the ones the contributions page calls due, on both 
         ->toBe(['due' => $due->count(), 'nearest_due_by' => $due->min('follow_up_due_by')]);
 });
 
+test('the dashboard and the contributions page agree after a date is corrected across the thirtieth day, either way', function (): void {
+    $owner = User::factory()->owner()->create();
+    $missed = contributionLackingEmployer('2026-05-15');
+    $due = contributionLackingEmployer('2026-05-16');
+    $read = fn (): array => [
+        dashboardPart($this, $this->campaignUrl('dashboard'), $owner, 'followUps'),
+        collect($this->get($this->campaignUrl('contributions'))->assertOk()->inertiaProps('contributions'))->where('follow_up', 'due')->pluck('id')->all(),
+    ];
+
+    expect($read())->toBe([['due' => 1, 'nearest_due_by' => '2026-06-15'], [$due->getKey()]]);
+
+    $missed->correct(25000, '2026-05-20');
+
+    expect($read())->toBe([['due' => 2, 'nearest_due_by' => '2026-06-15'], [$missed->getKey(), $due->getKey()]]);
+
+    $due->correct(25000, '2026-05-15');
+
+    expect($read())->toBe([['due' => 1, 'nearest_due_by' => '2026-06-19'], [$missed->getKey()]]);
+});
+
 test('a follow-up leaves the dashboard when its request is recorded, and when its last day has passed', function (): void {
     $owner = User::factory()->owner()->create();
     $contribution = contributionLackingEmployer('2026-05-16');
@@ -155,7 +175,7 @@ test('a staff operator is sent nothing about contributions, from the campaign wh
     // Fixed names, and a donor's that Faker cannot give an operator, whose own
     // name is in the data of every page.
     $contribution = contributionLackingEmployer('2026-06-01');
-    $contribution->update(['amount_cents' => 25137]);
+    $contribution->correct(25137, '2026-06-01');
     $contribution->contributor->update(['name' => 'Donorname Quillfeather']);
     $url = $this->campaignUrl('dashboard');
 

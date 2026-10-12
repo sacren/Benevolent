@@ -35,8 +35,10 @@ use DateTimeImmutable;
  * covered and the latest of those reports has expired**; one whose
  * contributions no recorded report covers yet is kept. Pre-election coverage
  * ("through the 20th day before the election") needs election dates the
- * product does not hold, and amended reports were not read, so neither is
- * modeled. Nothing here is legal advice.
+ * product does not hold, and whether an amended report starts the three years
+ * again was looked for and not found (D-142), so neither is modeled. A
+ * contribution whose date was corrected is asked once for each date it had
+ * (App\Models\Contributor::retention()). Nothing here is legal advice.
  */
 final class RecordRetention
 {

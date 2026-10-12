@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\BlastController;
 use App\Http\Controllers\ContributionController;
+use App\Http\Controllers\ContributionCorrectionController;
 use App\Http\Controllers\ContributorAnswerController;
 use App\Http\Controllers\ContributorController;
 use App\Http\Controllers\DashboardController;
@@ -158,12 +159,18 @@ Route::middleware('tenant')->group(function (): void {
 
         // The money the campaign received, and recording it (D-101). Authority
         // is settled by ContributionPolicy inside the controller, for the
-        // reason every route above carries no `can:` middleware. No edit or
-        // delete route for a contribution: D-101 leaves both out. A
-        // contribution goes only with its contributor's erasure, below.
+        // reason every route above carries no `can:` middleware. No
+        // delete route for a contribution: D-101 leaves it out. A contribution
+        // goes only with its contributor's erasure, below.
         Route::get('contributions', [ContributionController::class, 'index'])->name('contributions.index');
         Route::get('contributions/create', [ContributionController::class, 'create'])->name('contributions.create');
         Route::post('contributions', [ContributionController::class, 'store'])->name('contributions.store');
+
+        // Putting right a contribution's amount or date of receipt (D-138). A
+        // POST that adds a correction, not a PUT: the values it replaces are
+        // kept (D-140). Addressed by the contribution's id, as below.
+        Route::get('contributions/{contribution}/corrections/create', [ContributionCorrectionController::class, 'create'])->name('contributions.corrections.create');
+        Route::post('contributions/{contribution}/corrections', [ContributionCorrectionController::class, 'store'])->name('contributions.corrections.store');
 
         // Recording a best-efforts follow-up request made for a contribution
         // (D-113), the first donations route addressed by a contribution's id.
