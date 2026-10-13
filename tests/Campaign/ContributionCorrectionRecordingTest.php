@@ -217,6 +217,24 @@ test('the page names each recorded report that covers a date the contribution ev
     ]]],
 ]);
 
+test('a contribution corrected twice is compared with the reports on the day of the last correction', function (): void {
+    ReportFiling::factory()->create(['report_type' => ReportType::AprilQuarterly, 'close_of_books' => '2026-03-31', 'filed_on' => '2026-04-15']);
+    $gift = ($this->gift)(5000, '2026-03-30');
+
+    // First corrected on the day the report was filed, which shows nothing.
+    $this->travelTo('2026-04-15 12:00:00');
+    ($this->correct)($gift, '50', '2026-03-31')->assertSessionHasNoErrors();
+
+    expect(($this->listed)($gift)['filed_before_correction'])->toBeNull();
+
+    $this->travelTo('2026-04-16 12:00:00');
+    ($this->correct)($gift, '60', '2026-03-31')->assertSessionHasNoErrors();
+
+    expect(($this->listed)($gift)['filed_before_correction'])->toBe(['corrected_on' => '2026-04-16', 'reports' => [
+        ['report_type' => 'april_quarterly', 'filed_on' => '2026-04-15'],
+    ]]);
+});
+
 test('a correction that changes neither value is refused', function (): void {
     $gift = ($this->gift)(25000, '2026-06-01');
 

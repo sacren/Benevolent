@@ -252,6 +252,26 @@ test('an earlier date no recorded report covers keeps the records, and the owner
     $this->assertModelExists($contributor);
 });
 
+test('a date that was neither the first typed nor the one that stands keeps the records too (D-142)', function (): void {
+    // Typed in April's period and right in it, with July's in between: asked
+    // of the first and the last alone, erasable three months sooner.
+    $contributor = Contributor::factory()->create();
+    $contribution = Contribution::factory()->for($contributor)->create(['received_on' => '2025-03-31']);
+    $owner = User::factory()->owner()->create();
+    $this->travelTo('2025-08-01 12:00:00');
+    $contribution->correct($contribution->amount_cents, '2025-04-01');
+    $contribution->correct($contribution->amount_cents, '2025-02-10');
+
+    $this->travelTo('2028-07-15 23:59:00');
+
+    expect($this->actingAs($owner)->get($this->campaignUrl('contributions'))->assertOk()->inertiaProps('contributions.0.contributor.retention'))
+        ->toMatchArray(['kept_through' => '2028-07-15', 'erasable' => false, 'earlier_date' => ['received_on' => '2025-04-01', 'covered' => true]]);
+
+    $this->actingAs($owner)->delete($this->campaignUrl('contributors/'.$contributor->getKey()))
+        ->assertInvalid(['contributor' => 'These records are kept through 2028-07-15.']);
+    $this->assertModelExists($contributor);
+});
+
 test('a correction no filed report covers says nothing about amending one', function (): void {
     $contribution = Contribution::factory()->create(['received_on' => '2025-07-02']);
     $this->travelTo('2025-08-01 12:00:00');
