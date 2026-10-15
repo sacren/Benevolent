@@ -21,13 +21,14 @@ use App\Donations\RecordRetention;
  * 2026-12-21): records are kept "for three years from the filing date of the
  * report to which they relate."
  *
- * The rule discriminates on six things, and every one has a fixture on each
+ * The rule discriminates on seven things, and every one has a fixture on each
  * side: the close of books against the day after it (for the first report and
  * a later one); filings in date order against filings typed out of order; the
  * third anniversary of the filing date against the day after; the 29th of
  * February against its two readings; every contribution's report expired
- * against one still kept; and every contribution covered against one that no
- * recorded report covers yet. Nothing here is legal advice.
+ * against one still kept; every contribution covered against one that no
+ * recorded report covers yet; and two filings of one close of books in either
+ * order. Nothing here is legal advice.
  */
 
 /**
@@ -59,6 +60,18 @@ test('coverage follows the close-of-books dates, not the order the filings were 
 
     expect(RecordRetention::of(['2026-03-31', '2026-04-01'], $filings, '2026-12-01')['covered_by'])->toBe([1, 0]);
 });
+
+test('of two filings that share a close of books, the one filed later covers, in either order', function (array $filings, int $coveredBy): void {
+    // Refused of filings that stand, and met by a list asked as it stood
+    // before a correction (D-151): the later date keeps the records longer.
+    expect(RecordRetention::of(['2026-03-31'], $filings, '2026-12-01'))->toMatchArray([
+        'covered_by' => [$coveredBy],
+        'kept_through' => '2029-04-20',
+    ]);
+})->with([
+    'the later one first' => [[reportFiling('2026-03-31', '2026-04-20'), reportFiling('2026-03-31', '2026-04-10')], 0],
+    'the later one second' => [[reportFiling('2026-03-31', '2026-04-10'), reportFiling('2026-03-31', '2026-04-20')], 1],
+]);
 
 test('records are kept through the third anniversary of the filing date and erasable the day after', function (string $today, bool $erasable): void {
     $result = RecordRetention::of(['2026-02-01'], [reportFiling('2026-03-31', '2026-04-10')], $today);

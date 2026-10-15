@@ -26,19 +26,22 @@ use DateTimeImmutable;
  * **A contribution relates to the report whose period holds its date of
  * receipt**: the first recorded report, in close-of-books order, whose close
  * of books falls on or after it. Ordering by close of books rather than by the
- * order the filings were recorded lets a forgotten filing be added later. Two
- * filings with one close of books are refused where a filing is recorded, so
- * neither reaches here. **Kept through the third anniversary of the filing
+ * order the filings were recorded lets a forgotten filing be added later. **Of
+ * two filings with one close of books, the one filed later covers.** Two that
+ * stand cannot share one, but the list asked as it stood before a correction
+ * can hold two (App\Donations\RecordedFilings, D-151), and the later date keeps
+ * the records longer. **Kept through the third anniversary of the filing
  * date, erasable the day after.** From the 29th of February, the anniversary
  * is the 1st of March, the later of its two readings, so a record is never
  * erased early. **A contributor is erasable only when every contribution is
  * covered and the latest of those reports has expired**; one whose
  * contributions no recorded report covers yet is kept. Pre-election coverage
  * ("through the 20th day before the election") needs election dates the
- * product does not hold, and whether an amended report starts the three years
- * again was looked for and not found (D-142), so neither is modeled. A
- * contribution whose date was corrected is asked once for each date it had
- * (App\Models\Contributor::retention()). Nothing here is legal advice.
+ * product does not hold, so it is not modeled. Nor is an amended report, which
+ * the product does not record: no rule was found that says whether one starts
+ * the three years again (App\Models\Contributor::retention()). A contribution
+ * whose date was corrected is asked once for each date it had (D-142). Nothing
+ * here is legal advice.
  */
 final class RecordRetention
 {
@@ -60,7 +63,7 @@ final class RecordRetention
     public static function of(array $receivedOn, array $filings, string $today): array
     {
         $byCloseOfBooks = array_keys($filings);
-        usort($byCloseOfBooks, fn (int $a, int $b): int => $filings[$a]['close_of_books'] <=> $filings[$b]['close_of_books']);
+        usort($byCloseOfBooks, fn (int $a, int $b): int => [$filings[$a]['close_of_books'], $filings[$b]['filed_on']] <=> [$filings[$b]['close_of_books'], $filings[$a]['filed_on']]);
 
         $coveredBy = array_map(function (string $date) use ($byCloseOfBooks, $filings): ?int {
             foreach ($byCloseOfBooks as $index) {

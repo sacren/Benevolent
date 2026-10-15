@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Donations\ContributorPolicy;
+use App\Donations\RecordedFilings;
 use App\Donations\RecordRetention;
 use Database\Factories\ContributorFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -170,39 +171,75 @@ class Contributor extends Model
     /**
      * App\Donations\RecordRetention read for every contribution of this
      * contributor against the campaign's recorded filings: the last day the
-     * records are kept, the filing that sets it, whether they may now be
-     * erased, and whether a contribution no recorded report covers is what
-     * keeps them.
+     * records are kept, the filing that sets it with the values that did,
+     * whether they may now be erased, and whether a contribution no recorded
+     * report covers is what keeps them.
      *
      * **Every date a contribution ever had is asked, not only the one that
      * stands** (D-142), and the longest answer wins: erasing too soon cannot
      * be repaired. `earlier_date` is the date since corrected that keeps the
      * records longer than the dates that stand would, and whether a recorded
-     * report covers it; null when none does. `amendment_unread` is whether a
-     * recorded report covers a corrected contribution and was filed before the
-     * correction (Contribution::filedBeforeCorrection()), so that an amended
-     * one may follow. **Whether that starts the three years again was looked
-     * for and not found** (11 CFR 102.9(c), 104.14(b) and 104.18, and the FEC's
-     * guide for congressional candidates, read 2026-12-28), so nothing is
-     * computed from it and the page says the product does not know.
+     * report covers it; null when none does.
      *
-     * @param  list<ReportFiling>  $filings  every filing the campaign recorded
+     * **So is every list of filings that ever stood** (D-151), for the same
+     * reason. `earlier_filing` is the filing since corrected that keeps the
+     * records longer than the filings that stand would, with the values it
+     * held, the day they were corrected, and whether every date was then
+     * covered; null when none does. The lists are read from the one that
+     * stands back, so the correction named is the one that made the
+     * difference. **While something is uncovered there is no last day**, and
+     * the day given is the one the filings that stand would set.
+     *
+     * `amendment_unread` is whether a recorded report covers a corrected
+     * contribution and was filed before the correction
+     * (Contribution::filedBeforeCorrection()), so that an amended one may
+     * follow. **No rule was found that says whether that starts the
+     * three years again** (11 CFR 102.9(c), 104.14(b) and 104.18, and the FEC's
+     * guide for congressional candidates, read 2026-12-28). The FEC's 2025
+     * workshop paper for candidate committees suggests that it does: "Retain
+     * each record for three years from the date of the report on which it was
+     * last disclosed" (Basics for Beginners, page 31, read 2026-12-30). It is
+     * course material and does not name amended reports, and the product holds
+     * no report's contents, so nothing is computed from it.
+     *
      * @param  string  $today  `Y-m-d`
-     * @return array{kept_through: string|null, kept_by: ReportFiling|null, erasable: bool, uncovered: bool, earlier_date: array{received_on: string, covered: bool}|null, amendment_unread: bool}
+     * @return array{kept_through: string|null, kept_by: array{report_type: string, close_of_books: string, filed_on: string}|null, erasable: bool, uncovered: bool, earlier_date: array{received_on: string, covered: bool}|null, earlier_filing: array{report_type: string, close_of_books: string, filed_on: string, corrected_on: string, covered: bool}|null, amendment_unread: bool}
      */
-    public function retention(array $filings, string $today): array
+    public function retention(RecordedFilings $recorded, string $today): array
     {
         $receivedOn = array_values($this->contributions->flatMap(fn (Contribution $contribution): array => $contribution->everyReceivedOn())->all());
-        $inputs = array_map(fn (ReportFiling $filing): array => $filing->retentionInput(), $filings);
-        $rule = RecordRetention::of($receivedOn, $inputs, $today);
+        $rules = array_map(fn (array $list): array => RecordRetention::of($receivedOn, $list['filings'], $today), $recorded->lists);
+
+        $uncovered = array_find_key($rules, fn (array $rule): bool => in_array(null, $rule['covered_by'], true));
+        $longest = 0;
+
+        if ($uncovered === null) {
+            foreach ($rules as $index => $rule) {
+                $longest = $rule['kept_through'] > $rules[$longest]['kept_through'] ? $index : $longest;
+            }
+        }
+
+        $rule = $rules[$longest];
+        $list = $recorded->lists[$longest]['filings'];
+        $endedBy = $recorded->lists[$uncovered ?? $longest]['ended_by'];
 
         return [
             'kept_through' => $rule['kept_through'],
-            'kept_by' => $rule['kept_by'] === null ? null : $filings[$rule['kept_by']],
-            'erasable' => $rule['erasable'],
-            'uncovered' => in_array(null, $rule['covered_by'], true),
-            'earlier_date' => $this->earlierDateKeeping($receivedOn, $rule, $inputs, $today),
-            'amendment_unread' => $this->contributions->contains(fn (Contribution $contribution): bool => $contribution->filedBeforeCorrection($filings) !== []),
+            'kept_by' => $rule['kept_by'] === null ? null : [
+                'report_type' => $recorded->filings[$rule['kept_by']]->report_type->value,
+                ...$list[$rule['kept_by']],
+            ],
+            'erasable' => $uncovered === null && $rule['erasable'],
+            'uncovered' => $uncovered !== null,
+            'earlier_date' => $this->earlierDateKeeping($receivedOn, $rule, $list, $today),
+            'earlier_filing' => $endedBy === null ? null : [
+                ...$endedBy['correction']->typed(),
+                // Named as it stands, which is how the filings page names it.
+                'report_type' => $endedBy['filing']->report_type->value,
+                'corrected_on' => $endedBy['correction']->correctedOn(),
+                'covered' => $uncovered === null,
+            ],
+            'amendment_unread' => $this->contributions->contains(fn (Contribution $contribution): bool => $contribution->filedBeforeCorrection($recorded->filings) !== []),
         ];
     }
 

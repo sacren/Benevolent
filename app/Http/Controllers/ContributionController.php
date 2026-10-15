@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Donations\CalendarYearRecordkeeping;
 use App\Donations\Itemization;
 use App\Donations\LateInformation;
+use App\Donations\RecordedFilings;
 use App\Donations\RecordRetention;
 use App\Http\Requests\Donations\RecordContributionRequest;
 use App\Models\Contribution;
@@ -91,17 +92,14 @@ class ContributionController extends Controller
 
         $today = now()->format('Y-m-d');
 
-        $filings = array_values(ReportFiling::query()->get()->all());
+        $filings = array_values(ReportFiling::query()->with('corrections')->get()->all());
+        $recorded = new RecordedFilings($filings);
         $retention = [];
         foreach ($contributions->pluck('contributor')->unique('id') as $contributor) {
-            $rule = $contributor->retention($filings, $today);
+            $rule = $contributor->retention($recorded, $today);
             $retention[$contributor->id] = [
                 'kept_through' => $rule['kept_through'],
-                'kept_by' => $rule['kept_by'] === null ? null : [
-                    'report_type' => $rule['kept_by']->report_type->value,
-                    'close_of_books' => $rule['kept_by']->close_of_books->format('Y-m-d'),
-                    'filed_on' => $rule['kept_by']->filed_on->format('Y-m-d'),
-                ],
+                'kept_by' => $rule['kept_by'],
                 'erasable' => $rule['erasable'],
                 'earlier_date' => $rule['earlier_date'],
                 'amendment_unread' => $rule['amendment_unread'],
