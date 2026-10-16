@@ -102,6 +102,7 @@ class ContributionController extends Controller
                 'kept_by' => $rule['kept_by'],
                 'erasable' => $rule['erasable'],
                 'earlier_date' => $rule['earlier_date'],
+                'earlier_filing' => $rule['earlier_filing'],
                 'amendment_unread' => $rule['amendment_unread'],
             ];
         }

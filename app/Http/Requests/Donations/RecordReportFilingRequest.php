@@ -10,6 +10,7 @@ use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Unique;
 use Stringable;
 
 /**
@@ -36,9 +37,17 @@ class RecordReportFilingRequest extends FormRequest
     {
         return [
             'report_type' => ['required', Rule::enum(ReportType::class)],
-            'close_of_books' => ['bail', 'required', 'date_format:Y-m-d', 'before_or_equal:today', Rule::unique(ReportFiling::class, 'close_of_books')],
+            'close_of_books' => ['bail', 'required', 'date_format:Y-m-d', 'before_or_equal:today', $this->closeOfBooksIsFree()],
             'filed_on' => ['bail', 'required', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:close_of_books'],
         ];
+    }
+
+    /**
+     * That no recorded filing holds this close of books.
+     */
+    protected function closeOfBooksIsFree(): Unique
+    {
+        return Rule::unique(ReportFiling::class, 'close_of_books');
     }
 
     /**

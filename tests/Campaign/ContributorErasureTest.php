@@ -186,18 +186,21 @@ test('the contributions list shows each contributor\'s retention, and the filing
         'kept_by' => ['report_type' => 'april_quarterly', 'close_of_books' => '2025-03-31', 'filed_on' => '2025-04-15'],
         'erasable' => true,
         'earlier_date' => null,
+        'earlier_filing' => null,
         'amendment_unread' => false,
     ])->and($retention($props['contributions'], 'Ben Kept'))->toBe([
         'kept_through' => '2028-07-15',
         'kept_by' => ['report_type' => 'july_quarterly', 'close_of_books' => '2025-06-30', 'filed_on' => '2025-07-15'],
         'erasable' => false,
         'earlier_date' => null,
+        'earlier_filing' => null,
         'amendment_unread' => false,
     ])->and($retention($props['contributions'], 'Cy Uncovered'))->toBe([
         'kept_through' => null,
         'kept_by' => null,
         'erasable' => false,
         'earlier_date' => null,
+        'earlier_filing' => null,
         'amendment_unread' => false,
     ]);
 });
@@ -221,6 +224,7 @@ test('records are kept for the longest that any date a contribution ever had req
         'kept_by' => ['report_type' => 'july_quarterly', 'close_of_books' => '2025-06-30', 'filed_on' => '2025-07-15'],
         'erasable' => false,
         'earlier_date' => $earlier,
+        'earlier_filing' => null,
         'amendment_unread' => true,
     ]);
     $erase()->assertInvalid(['contributor' => 'These records are kept through 2028-07-15.']);

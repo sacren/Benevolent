@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Donations\ReportType;
 use App\Http\Requests\Donations\RecordReportFilingRequest;
 use App\Models\ReportFiling;
+use App\Models\ReportFilingCorrection;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -14,12 +15,13 @@ use Inertia\Response;
 
 /**
  * The reports a campaign filed, and recording one (D-116): owners record and
- * list, Staff neither.
+ * list, Staff neither. Putting one right is
+ * ReportFilingCorrectionController's.
  *
  * **Authority is asked of ReportFilingPolicy**, for ContributionController's
  * reason. **Props are built field by field.** **No AuditEvent is written**, as
- * for a contribution (D-101), so deferral 10 stays settled. No edit or delete:
- * the record axis records what happened. Nothing here is legal advice.
+ * for a contribution (D-101), so deferral 10 stays settled. Deleting a filing is
+ * not offered (D-154). Nothing here is legal advice.
  */
 class ReportFilingController extends Controller
 {
@@ -29,7 +31,8 @@ class ReportFilingController extends Controller
      * Every filing in close-of-books order, each with the first day of the
      * period it covers: the day after the previous close of books, or null
      * for the earliest, which covers everything before its own (fec.gov, 2026
-     * quarterly filers, read 2026-12-21).
+     * quarterly filers, read 2026-12-21). Each is listed by the values that
+     * stand, with every earlier one and the day it was replaced (D-153).
      */
     public function index(): Response
     {
@@ -38,13 +41,18 @@ class ReportFilingController extends Controller
         $previous = null;
         $filings = [];
 
-        foreach (ReportFiling::query()->orderBy('close_of_books')->get() as $filing) {
+        foreach (ReportFiling::query()->with('corrections')->orderBy('close_of_books')->get() as $filing) {
             $filings[] = [
                 'id' => $filing->id,
                 'report_type' => $filing->report_type->value,
                 'covers_from' => $previous?->addDay()->format('Y-m-d'),
                 'close_of_books' => $filing->close_of_books->format('Y-m-d'),
                 'filed_on' => $filing->filed_on->format('Y-m-d'),
+                'corrections' => array_values($filing->corrections->map(fn (ReportFilingCorrection $correction): array => [
+                    'id' => $correction->id,
+                    ...$correction->typed(),
+                    'corrected_on' => $correction->correctedOn(),
+                ])->all()),
             ];
             $previous = $filing->close_of_books->toImmutable();
         }

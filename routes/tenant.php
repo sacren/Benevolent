@@ -13,6 +13,7 @@ use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OperatorController;
 use App\Http\Controllers\OperatorInvitationController;
 use App\Http\Controllers\ReportFilingController;
+use App\Http\Controllers\ReportFilingCorrectionController;
 use App\Http\Controllers\SegmentController;
 use App\Http\Controllers\SupporterController;
 use App\Http\Controllers\SupporterImportController;
@@ -187,11 +188,19 @@ Route::middleware('tenant')->group(function (): void {
 
         // The reports the campaign filed, and recording one (D-116): what
         // makes a contributor's erasure computable. Authority is settled by
-        // ReportFilingPolicy inside the controller. No edit or delete route:
-        // the record axis records what happened.
+        // ReportFilingPolicy inside the controller. No delete route: deleting
+        // a filing is not offered (D-154).
         Route::get('report-filings', [ReportFilingController::class, 'index'])->name('report-filings.index');
         Route::get('report-filings/create', [ReportFilingController::class, 'create'])->name('report-filings.create');
         Route::post('report-filings', [ReportFilingController::class, 'store'])->name('report-filings.store');
+
+        // Putting right a filing's type, close of books or filing date
+        // (D-149). A POST that adds a correction, not a PUT, as for a
+        // contribution: the values it replaces are kept (D-150). The id
+        // restarts at 1 in every campaign, so which filing it names is the
+        // Host header's to say.
+        Route::get('report-filings/{filing}/corrections/create', [ReportFilingCorrectionController::class, 'create'])->name('report-filings.corrections.create');
+        Route::post('report-filings/{filing}/corrections', [ReportFilingCorrectionController::class, 'store'])->name('report-filings.corrections.store');
 
         // Erasing a contributor once their records are no longer required
         // (deferral 37): the rows deleted (D-118) by an owner's act (D-119).

@@ -4,6 +4,7 @@ import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { reportTypeLabels as labels } from '@/lib/reportTypes';
 import { create, index } from '@/routes/report-filings';
+import { create as correctFiling } from '@/routes/report-filings/corrections';
 import type { ReportFiling } from '@/types';
 
 defineProps<{
@@ -15,6 +16,20 @@ defineProps<{
  * the period it covers. Shown only to operators who may record contributions
  * -- ReportFilingPolicy refuses the request otherwise.
  */
+
+/**
+ * One earlier set of values as a line of text. Built here rather than in the
+ * template, for contributions/Index.vue's reason. The list is in the order
+ * they were replaced, so its first is what was first typed (D-150).
+ */
+function describeCorrection(
+    correction: ReportFiling['corrections'][number],
+    position: number,
+): string {
+    const label = position === 0 ? 'First typed' : 'Then';
+
+    return `${label}: ${labels[correction.report_type]}, closing ${correction.close_of_books}, filed ${correction.filed_on}, corrected ${correction.corrected_on}`;
+}
 
 defineOptions({
     layout: {
@@ -47,8 +62,11 @@ defineOptions({
             previous report's close of books through its own. The earliest
             recorded report covers everything received before its close of
             books. A contribution's records are kept for three years from the
-            filing date of the report that covers it. This is arithmetic, not
-            legal advice.
+            filing date of the report that covers it. A corrected filing is read
+            by its right values, and the earlier ones stay beside it. A
+            correction never shortens how long records are kept: they are kept
+            for the longest these filings, as they ever stood, would require.
+            This is arithmetic, not legal advice.
         </p>
 
         <div
@@ -82,10 +100,38 @@ defineOptions({
                     <tr
                         v-for="filing in filings"
                         :key="filing.id"
-                        class="border-b border-sidebar-border/70 last:border-0 dark:border-sidebar-border"
+                        class="border-b border-sidebar-border/70 align-top last:border-0 dark:border-sidebar-border"
                     >
                         <td class="px-4 py-3">
                             {{ labels[filing.report_type] }}
+                            <!--
+                                Every set of values it held before, the one
+                                first typed first (D-153).
+                            -->
+                            <ul
+                                v-if="filing.corrections.length > 0"
+                                class="mt-1 text-muted-foreground"
+                                :data-test="`filing-corrections-${filing.id}`"
+                            >
+                                <li
+                                    v-for="(
+                                        correction, position
+                                    ) in filing.corrections"
+                                    :key="correction.id"
+                                >
+                                    {{
+                                        describeCorrection(correction, position)
+                                    }}
+                                </li>
+                            </ul>
+                            <div>
+                                <Link
+                                    :href="correctFiling(filing.id)"
+                                    class="text-sm underline underline-offset-4"
+                                    :data-test="`correct-filing-${filing.id}`"
+                                    >Correct</Link
+                                >
+                            </div>
                         </td>
                         <td class="px-4 py-3">
                             <template v-if="filing.covers_from === null">

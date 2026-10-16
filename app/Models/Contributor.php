@@ -244,6 +244,21 @@ class Contributor extends Model
     }
 
     /**
+     * The last day these records are kept, or null while there is none,
+     * because a list of filings that ever stood leaves a contribution
+     * uncovered. retention() still gives a day then, the one the filings that
+     * stand would set.
+     *
+     * @param  string  $today  `Y-m-d`
+     */
+    public function lastDayKept(RecordedFilings $recorded, string $today): ?string
+    {
+        $retention = $this->retention($recorded, $today);
+
+        return $retention['uncovered'] ? null : $retention['kept_through'];
+    }
+
+    /**
      * The date since corrected that keeps the records longer than the dates
      * that stand would, the latest of them when several do.
      *

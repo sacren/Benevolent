@@ -138,7 +138,7 @@ test('the list shows each contribution with its contributor and its itemization'
                 // No filing recorded, so nothing covers the contribution and
                 // the contributor is kept (ContributorErasureTest owns the
                 // rule's cases).
-                'retention' => ['kept_through' => null, 'kept_by' => null, 'erasable' => false, 'earlier_date' => null, 'amendment_unread' => false],
+                'retention' => ['kept_through' => null, 'kept_by' => null, 'erasable' => false, 'earlier_date' => null, 'earlier_filing' => null, 'amendment_unread' => false],
             ])
             ->where('contributions.2.contributor.name', 'Blake Source')
         );

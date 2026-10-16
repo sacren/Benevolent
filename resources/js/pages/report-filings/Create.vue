@@ -6,21 +6,13 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { reportTypeLabels as labels } from '@/lib/reportTypes';
 import { create, index } from '@/routes/report-filings';
 import type { ReportType } from '@/types';
 
 defineProps<{
     report_types: ReportType[];
 }>();
-
-const labels: Record<ReportType, string> = {
-    april_quarterly: 'April quarterly',
-    july_quarterly: 'July quarterly',
-    october_quarterly: 'October quarterly',
-    year_end: 'Year-end',
-    pre_election: 'Pre-election',
-    post_general: 'Post-general',
-};
 
 defineOptions({
     layout: {
@@ -42,10 +34,11 @@ defineOptions({
         />
 
         <p class="max-w-2xl text-sm text-muted-foreground">
-            The close of books is the last day the report covers. A filing
-            cannot be edited or removed once recorded, so check both dates: the
-            records of the contributions it covers are kept for three years from
-            the date filed.
+            The close of books is the last day the report covers. The records of
+            the contributions it covers are kept for three years from the date
+            filed. Check both dates: a filing typed wrong can be corrected
+            later, but a correction never shortens how long records are kept,
+            and a filing cannot be removed.
         </p>
 
         <Form

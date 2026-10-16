@@ -105,6 +105,22 @@ function describeReports(
         .join(' and ');
 }
 
+/**
+ * The report filing since corrected that keeps a contributor's records, for
+ * the same reason (D-152).
+ */
+function describeEarlierFiling(
+    filing: NonNullable<
+        Contribution['contributor']['retention']['earlier_filing']
+    >,
+): string {
+    const report = `The ${reportTypeLabels[filing.report_type]} report was recorded as closing ${filing.close_of_books}`;
+
+    return filing.covered
+        ? `${report} and filed ${filing.filed_on} until it was corrected ${filing.corrected_on}, which is what keeps them this long.`
+        : `${report} until it was corrected ${filing.corrected_on}, which left a contribution covered by no recorded report and keeps them until a later report is recorded.`;
+}
+
 defineOptions({
     layout: {
         breadcrumbs: [{ title: 'Contributions', href: index() }],
@@ -312,9 +328,10 @@ defineOptions({
                                     }}</template
                                 >
                                 <!--
-                                    What keeps them when the dates that stand
-                                    would not, and what was looked for and not
-                                    found (D-142).
+                                    What keeps them when the dates or the
+                                    filings that stand would not (D-142,
+                                    D-151), and what was looked for and not
+                                    found.
                                 -->
                                 <div
                                     v-if="
@@ -339,15 +356,34 @@ defineOptions({
                                 <div
                                     v-if="
                                         contribution.contributor.retention
+                                            .earlier_filing !== null
+                                    "
+                                    class="max-w-xs"
+                                    :data-test="`contributor-earlier-filing-${contribution.id}`"
+                                >
+                                    {{
+                                        describeEarlierFiling(
+                                            contribution.contributor.retention
+                                                .earlier_filing,
+                                        )
+                                    }}
+                                </div>
+                                <div
+                                    v-if="
+                                        contribution.contributor.retention
                                             .amendment_unread
                                     "
                                     class="max-w-xs"
                                     :data-test="`contributor-amendment-unread-${contribution.id}`"
                                 >
                                     A corrected contribution was covered by a
-                                    report already filed. This product does not
-                                    know whether an amended report starts the
-                                    three years again.
+                                    report already filed. No FEC rule was found
+                                    that says whether an amended report starts
+                                    the three years again. An FEC workshop paper
+                                    suggests that it does: “Retain each record
+                                    for three years from the date of the report
+                                    on which it was last disclosed.” That is not
+                                    counted here.
                                 </div>
                             </div>
                             <!--

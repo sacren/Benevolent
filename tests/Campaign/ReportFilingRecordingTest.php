@@ -172,6 +172,7 @@ test('the list shows the filings by close of books, each with the first day of t
                     'covers_from' => null,
                     'close_of_books' => '2025-12-31',
                     'filed_on' => '2026-01-31',
+                    'corrections' => [],
                 ],
                 [
                     'id' => $april->getKey(),
@@ -179,6 +180,7 @@ test('the list shows the filings by close of books, each with the first day of t
                     'covers_from' => '2026-01-01',
                     'close_of_books' => '2026-03-31',
                     'filed_on' => '2026-04-15',
+                    'corrections' => [],
                 ],
                 [
                     'id' => $july->getKey(),
@@ -186,6 +188,7 @@ test('the list shows the filings by close of books, each with the first day of t
                     'covers_from' => '2026-04-01',
                     'close_of_books' => '2026-06-30',
                     'filed_on' => '2026-07-15',
+                    'corrections' => [],
                 ],
             ])
         );

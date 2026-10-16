@@ -124,6 +124,21 @@ class ReportFiling extends Model
     }
 
     /**
+     * This filing as it was before its last correction, never saved: what
+     * App\Http\Controllers\ReportFilingCorrectionController compares with to
+     * say whose last day of keeping a correction moved (D-152). It keeps that
+     * correction, which App\Donations\RecordedFilings then undoes to no
+     * effect.
+     */
+    public function beforeLastCorrection(): self
+    {
+        $before = clone $this;
+        $before->fill($this->corrections->last()?->typed() ?? []);
+
+        return $before;
+    }
+
+    /**
      * This filing as App\Donations\RecordRetention reads it, written once for a
      * contributor's retention and for the report that covers a contribution.
      *

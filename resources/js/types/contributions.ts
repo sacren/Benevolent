@@ -60,9 +60,13 @@ export type FiledBeforeAnswer = {
  * Both null when no recorded report covers any contribution yet; `erasable` is
  * false while any of those dates is uncovered. `earlier_date` is a date since
  * corrected that keeps the records longer than the dates that stand would, and
- * whether a recorded report covers it. `amendment_unread` is whether a report
- * covering a corrected contribution was filed before the correction: the
- * product does not know whether an amended one starts the three years again.
+ * whether a recorded report covers it. `earlier_filing` is the same for a
+ * report filing since corrected (D-151): the values it held, the day they were
+ * corrected, and whether every contribution was then covered.
+ * `amendment_unread` is whether a report covering a corrected contribution was
+ * filed before the correction: no FEC rule was found that says whether an
+ * amended one starts the three years again, and an FEC workshop paper suggests
+ * that it does (App\Models\Contributor::retention()).
  */
 export type ContributorRetention = {
     kept_through: string | null;
@@ -73,6 +77,13 @@ export type ContributorRetention = {
     } | null;
     erasable: boolean;
     earlier_date: { received_on: string; covered: boolean } | null;
+    earlier_filing: {
+        report_type: ReportType;
+        close_of_books: string;
+        filed_on: string;
+        corrected_on: string;
+        covered: boolean;
+    } | null;
     amendment_unread: boolean;
 };
 
