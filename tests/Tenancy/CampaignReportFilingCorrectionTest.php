@@ -80,6 +80,29 @@ test('an erasure waits for a correction being written, and is then refused by th
     $this->assertModelExists($this->donor);
 });
 
+test('a correction waits for another being written before it reads the filing, and then keeps what that one wrote', function (): void {
+    // Without the lock it would read April 5, wait only at its own update, and
+    // then keep April 5 a second time and lose April 20.
+    DB::connection('rival')->table('report_filing_corrections')->insert([
+        'report_filing_id' => $this->filing->getKey(), 'report_type' => 'april_quarterly',
+        'close_of_books' => '2025-03-31', 'filed_on' => '2025-04-05', 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    DB::connection('rival')->table('report_filings')->where('id', $this->filing->getKey())->update(['filed_on' => '2025-04-20']);
+    $correct = fn (): bool => ReportFiling::query()->findOrFail($this->filing->getKey())->correct(ReportType::AprilQuarterly, '2025-03-31', '2025-04-15');
+
+    // Refused at the read that takes the lock, not at the later update.
+    expect($correct)->toThrow(function (QueryException $exception): void {
+        expect($exception->getCode())->toBe('55P03')
+            ->and($exception->getSql())->toStartWith('select')->toContain('"report_filings"', 'for update');
+    });
+
+    DB::connection('rival')->commit();
+
+    expect($correct())->toBeTrue()
+        ->and(ReportFilingCorrection::query()->orderBy('id')->get()->map(fn (ReportFilingCorrection $kept): string => $kept->filed_on->format('Y-m-d'))->all())
+        ->toBe(['2025-04-05', '2025-04-20']);
+});
+
 test('a correction waits for an erasure that has read the filings, and a new filing does not', function (): void {
     // What ContributorController holds while it decides.
     DB::connection('rival')->table('contributors')->where('id', $this->donor->getKey())->lockForUpdate()->first();
