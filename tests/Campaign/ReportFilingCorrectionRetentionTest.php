@@ -124,6 +124,16 @@ test('a value that was neither the first typed nor the one that stands keeps the
     ($this->erase)()->assertInvalid(['contributor' => 'These records are kept through 2028-05-20, because a report filing was recorded as closing 2025-03-31 and filed 2025-05-20 until it was corrected 2026-12-05.']);
 });
 
+test('each value between the first typed and the one that stands is asked, not only the last', function (): void {
+    ($this->gift)('2025-03-02');
+    $filing = ($this->file)(ReportType::AprilQuarterly, '2025-03-31', '2025-04-05');
+    foreach (['2025-05-20', '2025-04-10', '2025-04-15'] as $filedOn) {
+        $filing->correct(ReportType::AprilQuarterly, '2025-03-31', $filedOn);
+    }
+
+    expect(($this->retention)()['kept_through'])->toBe('2028-05-20');
+});
+
 test('only lists of filings that stood are asked, never a mix of two that did not stand together', function (): void {
     // April's early close of books and July's later filing date were never on
     // the list at once: together they would keep this donor through 2028-09-01.

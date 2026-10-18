@@ -108,6 +108,18 @@ test('a filing corrected twice is listed by its right values, with every earlier
     ]);
 });
 
+test('the day a value was replaced is a UTC day', function (string $correctedAt, string $day): void {
+    $filing = ($this->file)(ReportType::AprilQuarterly, '2025-03-31', '2025-04-05');
+    $this->travelTo($correctedAt);
+
+    ($this->correct)($filing, ['filed_on' => '2025-04-15'])->assertSessionHasNoErrors();
+
+    expect(($this->filings)()[0]['corrections'][0]['corrected_on'])->toBe($day);
+})->with([
+    'its last minute' => ['2026-12-01 23:59:00', '2026-12-01'],
+    'the first minute of the next' => ['2026-12-02 00:00:00', '2026-12-02'],
+]);
+
 test('the owner is told how many contributors\' last day of keeping moved', function (string $which, array $change, int $moved): void {
     $filings = [
         'april' => ($this->file)(ReportType::AprilQuarterly, '2025-03-31', '2025-04-05'),
@@ -150,6 +162,18 @@ test('a day an earlier value already set is not counted as moved', function (str
     'the date first typed' => ['2025-04-20', '2025-04-10'],
     'the one that stood' => ['2025-04-10', '2025-04-20'],
 ]);
+
+test('a contributor whom another filing\'s earlier correction moved is not counted again', function (): void {
+    // April's correction moves the first alone. July's, made before it, had
+    // already moved the second.
+    ($this->donor)('2025-03-02');
+    ($this->donor)('2025-05-02');
+    $april = ($this->file)(ReportType::AprilQuarterly, '2025-03-31', '2025-04-05');
+    ($this->file)(ReportType::JulyQuarterly, '2025-06-30', '2025-07-05')->correct(ReportType::JulyQuarterly, '2025-06-30', '2025-07-15');
+
+    ($this->correct)($april, ['filed_on' => '2025-04-15'])
+        ->assertInertiaFlash('toast.message', 'Report filing corrected. Contributors whose last day of keeping moved: 1.');
+});
 
 test('counting runs no more queries for more contributors', function (): void {
     $filing = ($this->file)(ReportType::AprilQuarterly, '2025-03-31', '2025-04-05');
