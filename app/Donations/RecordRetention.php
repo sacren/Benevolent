@@ -27,21 +27,23 @@ use DateTimeImmutable;
  * receipt**: the first recorded report, in close-of-books order, whose close
  * of books falls on or after it. Ordering by close of books rather than by the
  * order the filings were recorded lets a forgotten filing be added later. **Of
- * two filings with one close of books, the one filed later covers.** Two that
- * stand cannot share one, but the list asked as it stood before a correction
- * can hold two (App\Donations\RecordedFilings, D-151), and the later date keeps
- * the records longer. **Kept through the third anniversary of the filing
- * date, erasable the day after.** From the 29th of February, the anniversary
- * is the 1st of March, the later of its two readings, so a record is never
- * erased early. **A contributor is erasable only when every contribution is
+ * two filings with one close of books, the one whose latest day is later
+ * covers**, whether that day is its filing date or an amended report's
+ * (D-159). Two that stand cannot share one, but the list asked as it stood
+ * before a correction can hold two (App\Donations\RecordedFilings, D-151), and
+ * the later day keeps the records longer. **Kept through the third anniversary
+ * of that latest day, erasable the day after.** From the 29th of February, the
+ * anniversary is the 1st of March, the later of its two readings, so a record is
+ * never erased early. **A contributor is erasable only when every contribution is
  * covered and the latest of those reports has expired**; one whose
  * contributions no recorded report covers yet is kept. Pre-election coverage
  * ("through the 20th day before the election") needs election dates the
- * product does not hold, so it is not modeled. Nor is an amended report, which
- * the product does not record: no rule was found that says whether one starts
- * the three years again (App\Models\Contributor::retention()). A contribution
- * whose date was corrected is asked once for each date it had (D-142). Nothing
- * here is legal advice.
+ * product does not hold, so it is not modeled. **The three years run from the
+ * latest day the report was filed, an amended one included** (D-156). No rule
+ * was found that says whether an amended report starts them again
+ * (App\Models\Contributor::retention()), so the longer reading is taken. A
+ * contribution whose date was corrected is asked once for each date it had
+ * (D-142). Nothing here is legal advice.
  */
 final class RecordRetention
 {
@@ -56,14 +58,14 @@ final class RecordRetention
      * are kept and the filing that sets it, and whether they may be erased.
      *
      * @param  list<string>  $receivedOn  each contribution's date of receipt, `Y-m-d`
-     * @param  list<array{close_of_books: string, filed_on: string}>  $filings  the campaign's recorded filings, in any order
+     * @param  list<array{close_of_books: string, filed_on: string, amended_on?: string|null}>  $filings  the campaign's recorded filings, in any order, each with the latest day it was amended
      * @param  string  $today  the date the rule is read on, `Y-m-d`
      * @return array{covered_by: list<int|null>, kept_through: string|null, kept_by: int|null, erasable: bool}
      */
     public static function of(array $receivedOn, array $filings, string $today): array
     {
         $byCloseOfBooks = array_keys($filings);
-        usort($byCloseOfBooks, fn (int $a, int $b): int => [$filings[$a]['close_of_books'], $filings[$b]['filed_on']] <=> [$filings[$b]['close_of_books'], $filings[$a]['filed_on']]);
+        usort($byCloseOfBooks, fn (int $a, int $b): int => [$filings[$a]['close_of_books'], self::lastFiledOn($filings[$b])] <=> [$filings[$b]['close_of_books'], self::lastFiledOn($filings[$a])]);
 
         $coveredBy = array_map(function (string $date) use ($byCloseOfBooks, $filings): ?int {
             foreach ($byCloseOfBooks as $index) {
@@ -78,7 +80,7 @@ final class RecordRetention
         $keptThrough = null;
         $keptBy = null;
         foreach (array_unique(array_filter($coveredBy, fn (?int $index): bool => $index !== null)) as $index) {
-            $until = (new DateTimeImmutable($filings[$index]['filed_on']))->modify('+'.self::YEARS.' years')->format('Y-m-d');
+            $until = (new DateTimeImmutable(self::lastFiledOn($filings[$index])))->modify('+'.self::YEARS.' years')->format('Y-m-d');
             if ($keptThrough === null || $until > $keptThrough) {
                 $keptThrough = $until;
                 $keptBy = $index;
@@ -91,5 +93,16 @@ final class RecordRetention
             'kept_by' => $keptBy,
             'erasable' => ! in_array(null, $coveredBy, true) && ($keptThrough === null || $today > $keptThrough),
         ];
+    }
+
+    /**
+     * The latest day a report was filed. A filing date can be corrected past
+     * an amended report's day, so neither is later by itself.
+     *
+     * @param  array{close_of_books: string, filed_on: string, amended_on?: string|null}  $filing
+     */
+    private static function lastFiledOn(array $filing): string
+    {
+        return max($filing['filed_on'], $filing['amended_on'] ?? $filing['filed_on']);
     }
 }

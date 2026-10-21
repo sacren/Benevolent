@@ -190,6 +190,11 @@ class Contributor extends Model
      * difference. **While something is uncovered there is no last day**, and
      * the day given is the one the filings that stand would set.
      *
+     * **The three years run from the latest day a report was filed**, in every
+     * one of those lists (D-156, D-159). `amended_on` is the day of the amended
+     * report that sets the last day, and `kept_by` the filing it amends; null
+     * when the filing date itself sets it.
+     *
      * `amendment_unread` is whether a recorded report covers a corrected
      * contribution and was filed before the correction
      * (Contribution::filedBeforeCorrection()), so that an amended one may
@@ -199,11 +204,12 @@ class Contributor extends Model
      * workshop paper for candidate committees suggests that it does: "Retain
      * each record for three years from the date of the report on which it was
      * last disclosed" (Basics for Beginners, page 31, read 2026-12-30). It is
-     * course material and does not name amended reports, and the product holds
-     * no report's contents, so nothing is computed from it.
+     * course material and does not name amended reports. An amended report the
+     * campaign recorded is counted all the same, because erasing too soon
+     * cannot be repaired; one that is not recorded is not.
      *
      * @param  string  $today  `Y-m-d`
-     * @return array{kept_through: string|null, kept_by: array{report_type: string, close_of_books: string, filed_on: string}|null, erasable: bool, uncovered: bool, earlier_date: array{received_on: string, covered: bool}|null, earlier_filing: array{report_type: string, close_of_books: string, filed_on: string, corrected_on: string, covered: bool}|null, amendment_unread: bool}
+     * @return array{kept_through: string|null, kept_by: array{report_type: string, close_of_books: string, filed_on: string}|null, amended_on: string|null, erasable: bool, uncovered: bool, earlier_date: array{received_on: string, covered: bool}|null, earlier_filing: array{report_type: string, close_of_books: string, filed_on: string, corrected_on: string, covered: bool}|null, amendment_unread: bool}
      */
     public function retention(RecordedFilings $recorded, string $today): array
     {
@@ -222,13 +228,16 @@ class Contributor extends Model
         $rule = $rules[$longest];
         $list = $recorded->lists[$longest]['filings'];
         $endedBy = $recorded->lists[$uncovered ?? $longest]['ended_by'];
+        $keptBy = $rule['kept_by'] === null ? null : $list[$rule['kept_by']];
 
         return [
             'kept_through' => $rule['kept_through'],
-            'kept_by' => $rule['kept_by'] === null ? null : [
+            'kept_by' => $keptBy === null ? null : [
                 'report_type' => $recorded->filings[$rule['kept_by']]->report_type->value,
-                ...$list[$rule['kept_by']],
+                'close_of_books' => $keptBy['close_of_books'],
+                'filed_on' => $keptBy['filed_on'],
             ],
+            'amended_on' => $keptBy !== null && $keptBy['amended_on'] > $keptBy['filed_on'] ? $keptBy['amended_on'] : null,
             'erasable' => $uncovered === null && $rule['erasable'],
             'uncovered' => $uncovered !== null,
             'earlier_date' => $this->earlierDateKeeping($receivedOn, $rule, $list, $today),
@@ -264,7 +273,7 @@ class Contributor extends Model
      *
      * @param  list<string>  $receivedOn  every date the contributions ever had
      * @param  array{covered_by: list<int|null>, kept_through: string|null, kept_by: int|null, erasable: bool}  $rule  App\Donations\RecordRetention read for them
-     * @param  list<array{close_of_books: string, filed_on: string}>  $filings
+     * @param  list<array{close_of_books: string, filed_on: string, amended_on: string|null}>  $filings
      * @return array{received_on: string, covered: bool}|null
      */
     private function earlierDateKeeping(array $receivedOn, array $rule, array $filings, string $today): ?array

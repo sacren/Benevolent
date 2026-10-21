@@ -21,14 +21,15 @@ use App\Donations\RecordRetention;
  * 2026-12-21): records are kept "for three years from the filing date of the
  * report to which they relate."
  *
- * The rule discriminates on seven things, and every one has a fixture on each
+ * The rule discriminates on eight things, and every one has a fixture on each
  * side: the close of books against the day after it (for the first report and
  * a later one); filings in date order against filings typed out of order; the
  * third anniversary of the filing date against the day after; the 29th of
  * February against its two readings; every contribution's report expired
  * against one still kept; every contribution covered against one that no
- * recorded report covers yet; and two filings of one close of books in either
- * order. Nothing here is legal advice.
+ * recorded report covers yet; two filings of one close of books in either
+ * order; and the filing date against the day of an amended report. Nothing here
+ * is legal advice.
  */
 
 /**
@@ -99,6 +100,30 @@ test('a report filed on the 29th of February keeps its records through the 1st o
     'the 28th of February' => ['2031-02-28', false],
     'the 1st of March' => ['2031-03-01', false],
     'the 2nd of March' => ['2031-03-02', true],
+]);
+
+test('the three years run from the latest day a report was filed, an amended one included', function (?string $amendedOn, string $keptThrough): void {
+    $filing = [...reportFiling('2026-03-31', '2026-04-10'), 'amended_on' => $amendedOn];
+
+    expect(RecordRetention::of(['2026-02-01'], [$filing], $keptThrough))->toMatchArray(['kept_through' => $keptThrough, 'erasable' => false])
+        ->and(RecordRetention::of(['2026-02-01'], [$filing], (new DateTimeImmutable($keptThrough))->modify('+1 day')->format('Y-m-d'))['erasable'])->toBeTrue();
+})->with([
+    'never amended' => [null, '2029-04-10'],
+    // A filing date can be corrected past an amended report's day.
+    'amended the day before the filing date' => ['2026-04-09', '2029-04-10'],
+    'amended the day after it' => ['2026-04-11', '2029-04-11'],
+    'amended on the 29th of February' => ['2028-02-29', '2031-03-01'],
+]);
+
+test('of two filings that share a close of books, the one whose latest day is later covers, in either order', function (array $filings, int $coveredBy): void {
+    // The one filed first was amended after the other was filed (D-159).
+    expect(RecordRetention::of(['2026-03-31'], $filings, '2026-12-01'))->toMatchArray([
+        'covered_by' => [$coveredBy],
+        'kept_through' => '2029-06-01',
+    ]);
+})->with([
+    'the amended one first' => [[[...reportFiling('2026-03-31', '2026-04-10'), 'amended_on' => '2026-06-01'], reportFiling('2026-03-31', '2026-04-20')], 0],
+    'the amended one second' => [[reportFiling('2026-03-31', '2026-04-20'), [...reportFiling('2026-03-31', '2026-04-10'), 'amended_on' => '2026-06-01']], 1],
 ]);
 
 test('a contributor is kept until the latest of their reports expires', function (string $today, bool $erasable): void {

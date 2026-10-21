@@ -34,6 +34,10 @@ use LogicException;
  * through this model is refused; one made through the query builder fires no
  * model event and is not.
  *
+ * **Filed again to amend it, it does not change** (D-156): amend() records the
+ * day beside it (App\Models\ReportFilingAmendment), and how long donors'
+ * records are kept asks the latest of its days (D-159).
+ *
  * @property int $id
  * @property ReportType $report_type
  * @property Carbon $close_of_books
@@ -41,6 +45,7 @@ use LogicException;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Collection<int, ReportFilingCorrection> $corrections
+ * @property-read Collection<int, ReportFilingAmendment> $amendments
  */
 #[Fillable(['report_type', 'close_of_books', 'filed_on'])]
 #[UsePolicy(ReportFilingPolicy::class)]
@@ -75,6 +80,26 @@ class ReportFiling extends Model
     public function corrections(): HasMany
     {
         return $this->hasMany(ReportFilingCorrection::class)->orderBy('id');
+    }
+
+    /**
+     * The days this report was filed again to amend it, in date order,
+     * whichever was recorded first.
+     *
+     * @return HasMany<ReportFilingAmendment, $this>
+     */
+    public function amendments(): HasMany
+    {
+        return $this->hasMany(ReportFilingAmendment::class)->orderBy('filed_on');
+    }
+
+    /**
+     * The latest day this report was filed again to amend it, or null when it
+     * never was.
+     */
+    public function lastAmendedOn(): ?string
+    {
+        return $this->amendments->max(fn (ReportFilingAmendment $amendment): string => $amendment->filed_on->format('Y-m-d'));
     }
 
     /**
@@ -124,6 +149,34 @@ class ReportFiling extends Model
     }
 
     /**
+     * Record that this report was filed again on a day to amend it, and say
+     * whether that day was new (D-158). Its own three values stay as they are.
+     *
+     * **The filing is locked first, although nothing on it changes.** An
+     * amended report lengthens how long donors' records are kept, and the
+     * insert alone does not wait for an erasure that has read the filings
+     * (App\Http\Controllers\ContributorController), which could then erase a
+     * donor the amended report keeps. So one being written is waited for and
+     * then read, and one that comes later waits for the erasure. Under the same
+     * lock a day sent twice is found already held.
+     */
+    public function amend(string $filedOn): bool
+    {
+        return DB::transaction(function () use ($filedOn): bool {
+            $this->refreshForUpdate();
+
+            if ($this->amendments()->where('filed_on', $filedOn)->exists()) {
+                return false;
+            }
+
+            $this->amendments()->create(['filed_on' => $filedOn]);
+            $this->unsetRelation('amendments');
+
+            return true;
+        });
+    }
+
+    /**
      * This filing as it was before its last correction, never saved: what
      * App\Http\Controllers\ReportFilingCorrectionController compares with to
      * say whose last day of keeping a correction moved (D-152). It keeps that
@@ -141,6 +194,9 @@ class ReportFiling extends Model
     /**
      * This filing as App\Donations\RecordRetention reads it, written once for a
      * contributor's retention and for the report that covers a contribution.
+     * The day it was last amended is App\Donations\RecordedFilings' to add: it
+     * decides how long records are kept, and not which report covers a
+     * contribution among the filings that stand.
      *
      * @return array{close_of_books: string, filed_on: string}
      */

@@ -92,7 +92,7 @@ class ContributionController extends Controller
 
         $today = now()->format('Y-m-d');
 
-        $filings = array_values(ReportFiling::query()->with('corrections')->get()->all());
+        $filings = array_values(ReportFiling::query()->with(['corrections', 'amendments'])->get()->all());
         $recorded = new RecordedFilings($filings);
         $retention = [];
         foreach ($contributions->pluck('contributor')->unique('id') as $contributor) {

@@ -14,8 +14,8 @@ namespace App\Donations;
  * October 15"*, the year-end report due *"January 31 of the following calendar
  * year"*, pre-election reports for *"any primary, runoff or general
  * election"*, and *"a pre-general and a post-general report"* in election
- * years. Amended reports are not modeled (D-142), so none is offered. Nothing
- * here is legal advice.
+ * years. An amended report is no type of its own: it is a day recorded beside
+ * the filing it amends (D-158). Nothing here is legal advice.
  */
 enum ReportType: string
 {

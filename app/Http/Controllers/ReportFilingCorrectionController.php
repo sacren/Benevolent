@@ -65,7 +65,7 @@ class ReportFilingCorrectionController extends Controller
                 ]);
             }
 
-            return array_values(ReportFiling::query()->with('corrections')->get()->all());
+            return array_values(ReportFiling::query()->with(['corrections', 'amendments'])->get()->all());
         });
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Report filing corrected. Contributors whose last day of keeping moved: :count.', [
