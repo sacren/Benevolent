@@ -47,7 +47,7 @@ test('the form opens from the filings page holding what stands, and both pages t
     $page->assertMissing("[data-test=\"filing-corrections-$id\"]")
         ->click("[data-test=\"correct-filing-$id\"]")
         ->assertSee('never shortens it')
-        ->assertSee('A report filed again to amend the first is not entered here')
+        ->assertSee('A report filed again to amend it is not entered here, but as an amended report')
         ->assertValue('#report_type', 'july_quarterly')
         ->assertValue('#close_of_books', $closed)
         ->assertValue('#filed_on', $wrong)

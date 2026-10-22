@@ -31,8 +31,9 @@ namespace App\Donations;
  * which this does not call late, and the day "current" is judged on, which
  * this takes to be the day the information arrived. So a contribution first
  * reported after its election is never called affected. Whether the committee
- * then reported the information is not recorded (D-128). Nothing here is legal
- * advice.
+ * then reported the information is not recorded (D-128). An amended report can
+ * be, but not what it amended, so none takes these days away (D-160). Nothing
+ * here is legal advice.
  */
 final class LateInformation
 {

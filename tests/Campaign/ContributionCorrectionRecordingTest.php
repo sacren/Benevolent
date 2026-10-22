@@ -139,7 +139,7 @@ test('a date corrected across a close of books changes which report was filed be
     ReportFiling::factory()->create(['close_of_books' => '2026-03-31', 'filed_on' => '2026-04-15']);
     $gift = ($this->gift)(25000, $from);
     ContributorAnswer::factory()->for($this->donor)->create(['received_on' => '2026-04-20']);
-    $filed = ['report_type' => 'april_quarterly', 'filed_on' => '2026-04-15', 'arrived_on' => ['2026-04-20']];
+    $filed = ['report_type' => 'april_quarterly', 'filed_on' => '2026-04-15', 'arrived_on' => ['2026-04-20'], 'amended_on' => []];
 
     expect(($this->listed)($gift)['filed_before_answer'])->toBe($before ? $filed : null);
 
@@ -209,11 +209,11 @@ test('the page names each recorded report that covers a date the contribution ev
     // Days are UTC days (D-144).
     'the day April\'s was filed' => ['2026-04-15 23:59:59', null],
     'the day after' => ['2026-04-16 00:00:00', ['corrected_on' => '2026-04-16', 'reports' => [
-        ['report_type' => 'april_quarterly', 'filed_on' => '2026-04-15'],
+        ['report_type' => 'april_quarterly', 'filed_on' => '2026-04-15', 'amended_on' => []],
     ]]],
     'the day after July\'s was filed' => ['2026-07-16 00:00:00', ['corrected_on' => '2026-07-16', 'reports' => [
-        ['report_type' => 'april_quarterly', 'filed_on' => '2026-04-15'],
-        ['report_type' => 'july_quarterly', 'filed_on' => '2026-07-15'],
+        ['report_type' => 'april_quarterly', 'filed_on' => '2026-04-15', 'amended_on' => []],
+        ['report_type' => 'july_quarterly', 'filed_on' => '2026-07-15', 'amended_on' => []],
     ]]],
 ]);
 
@@ -231,7 +231,7 @@ test('a contribution corrected twice is compared with the reports on the day of 
     ($this->correct)($gift, '60', '2026-03-31')->assertSessionHasNoErrors();
 
     expect(($this->listed)($gift)['filed_before_correction'])->toBe(['corrected_on' => '2026-04-16', 'reports' => [
-        ['report_type' => 'april_quarterly', 'filed_on' => '2026-04-15'],
+        ['report_type' => 'april_quarterly', 'filed_on' => '2026-04-15', 'amended_on' => []],
     ]]);
 });
 

@@ -92,6 +92,7 @@ test('a filing corrected twice is listed by its right values, with every earlier
             'covers_from' => null,
             'close_of_books' => '2025-03-31',
             'filed_on' => '2025-04-15',
+            'amended_on' => [],
             'corrections' => [
                 ['id' => $first, 'report_type' => 'pre_election', 'close_of_books' => '2025-07-31', 'filed_on' => '2025-08-05', 'corrected_on' => '2026-12-01'],
                 ['id' => $second, 'report_type' => 'april_quarterly', 'close_of_books' => '2025-03-13', 'filed_on' => '2025-08-05', 'corrected_on' => '2026-12-05'],
@@ -103,6 +104,7 @@ test('a filing corrected twice is listed by its right values, with every earlier
             'covers_from' => '2025-04-01',
             'close_of_books' => '2025-06-30',
             'filed_on' => '2025-07-15',
+            'amended_on' => [],
             'corrections' => [],
         ],
     ]);
@@ -233,7 +235,7 @@ test('a corrected value passes the rules a new filing passes', function (array $
     'closed tomorrow' => [['close_of_books' => '2026-12-02'], 'close_of_books', 'The close of books field must be a date before or equal to today.'],
     'filed the day before its close of books' => [['filed_on' => '2025-03-30'], 'filed_on', 'The date filed field must be a date after or equal to close of books.'],
     'filed tomorrow' => [['filed_on' => '2026-12-02'], 'filed_on', 'The date filed field must be a date before or equal to today.'],
-    'another filing\'s close of books' => [['close_of_books' => '2025-06-30', 'filed_on' => '2025-07-15'], 'close_of_books', 'A filing with this close of books is already recorded.'],
+    'another filing\'s close of books' => [['close_of_books' => '2025-06-30', 'filed_on' => '2025-07-15'], 'close_of_books', 'A filing with this close of books is already recorded. If this is that report filed again to amend it, record it from the list of filings as an amended report.'],
     'no filing date' => [['filed_on' => null], 'filed_on', 'The date filed field is required.'],
 ]);
 

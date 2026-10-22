@@ -35,10 +35,12 @@ defineOptions({
 
         <p class="max-w-2xl text-sm text-muted-foreground">
             The close of books is the last day the report covers. The records of
-            the contributions it covers are kept for three years from the date
-            filed. Check both dates: a filing typed wrong can be corrected
-            later, but a correction never shortens how long records are kept,
-            and a filing cannot be removed.
+            the contributions it covers are kept for three years from the latest
+            day the report was filed. A report already recorded and filed again
+            to amend it is recorded from the list of filings, not here. Check
+            both dates: a filing typed wrong can be corrected later, but a
+            correction never shortens how long records are kept, and a filing
+            cannot be removed.
         </p>
 
         <Form

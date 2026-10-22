@@ -16,7 +16,8 @@ use Inertia\Response;
 /**
  * The reports a campaign filed, and recording one (D-116): owners record and
  * list, Staff neither. Putting one right is
- * ReportFilingCorrectionController's.
+ * ReportFilingCorrectionController's, and recording that one was filed again to
+ * amend it ReportFilingAmendmentController's.
  *
  * **Authority is asked of ReportFilingPolicy**, for ContributionController's
  * reason. **Props are built field by field.** **No AuditEvent is written**, as
@@ -32,7 +33,8 @@ class ReportFilingController extends Controller
      * period it covers: the day after the previous close of books, or null
      * for the earliest, which covers everything before its own (fec.gov, 2026
      * quarterly filers, read 2026-12-21). Each is listed by the values that
-     * stand, with every earlier one and the day it was replaced (D-153).
+     * stand, with every earlier one and the day it was replaced (D-153), and every day
+     * it was filed again to amend it, in date order (D-156).
      */
     public function index(): Response
     {
@@ -41,13 +43,14 @@ class ReportFilingController extends Controller
         $previous = null;
         $filings = [];
 
-        foreach (ReportFiling::query()->with('corrections')->orderBy('close_of_books')->get() as $filing) {
+        foreach (ReportFiling::query()->with(['corrections', 'amendments'])->orderBy('close_of_books')->get() as $filing) {
             $filings[] = [
                 'id' => $filing->id,
                 'report_type' => $filing->report_type->value,
                 'covers_from' => $previous?->addDay()->format('Y-m-d'),
                 'close_of_books' => $filing->close_of_books->format('Y-m-d'),
                 'filed_on' => $filing->filed_on->format('Y-m-d'),
+                'amended_on' => $filing->amendedOn(),
                 'corrections' => array_values($filing->corrections->map(fn (ReportFilingCorrection $correction): array => [
                     'id' => $correction->id,
                     ...$correction->typed(),

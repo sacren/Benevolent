@@ -103,6 +103,28 @@ class ReportFiling extends Model
     }
 
     /**
+     * The days this report was filed again to amend it on a day or later, in
+     * date order: what each line about a duty adds (D-160).
+     *
+     * @param  string  $day  `Y-m-d`
+     * @return list<string>
+     */
+    public function amendedSince(string $day): array
+    {
+        return array_values(array_filter($this->amendedOn(), fn (string $amendedOn): bool => $amendedOn >= $day));
+    }
+
+    /**
+     * Every day this report was filed again to amend it, in date order.
+     *
+     * @return list<string>
+     */
+    public function amendedOn(): array
+    {
+        return array_values($this->amendments->map(fn (ReportFilingAmendment $amendment): string => $amendment->filed_on->format('Y-m-d'))->all());
+    }
+
+    /**
      * The three values an owner types, and so the three a correction may
      * change (D-149), as they stand.
      *
@@ -187,6 +209,19 @@ class ReportFiling extends Model
     {
         $before = clone $this;
         $before->fill($this->corrections->last()?->typed() ?? []);
+
+        return $before;
+    }
+
+    /**
+     * This filing as it was before one day it was filed again was recorded,
+     * never saved: what App\Http\Controllers\ReportFilingAmendmentController
+     * compares with to say whose last day of keeping it moved (D-162).
+     */
+    public function withoutAmendment(string $filedOn): self
+    {
+        $before = clone $this;
+        $before->setRelation('amendments', $this->amendments->reject(fn (ReportFilingAmendment $amendment): bool => $amendment->filed_on->format('Y-m-d') === $filedOn));
 
         return $before;
     }

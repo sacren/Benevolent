@@ -11,7 +11,12 @@ import { create as correctContribution } from '@/routes/contributions/correction
 import { create as recordFollowUp } from '@/routes/contributions/follow-ups';
 import { create as recordAnswer } from '@/routes/contributors/answers';
 import { index as reportFilings } from '@/routes/report-filings';
-import type { Contribution, FollowUpMethod, FollowUpStatus } from '@/types';
+import type {
+    Contribution,
+    FollowUpMethod,
+    FollowUpStatus,
+    ReportType,
+} from '@/types';
 
 defineProps<{
     contributions: Contribution[];
@@ -103,6 +108,18 @@ function describeReports(
                 `the ${reportTypeLabels[report.report_type]} report filed ${report.filed_on}`,
         )
         .join(' and ');
+}
+
+/**
+ * The days a report was filed again to amend it, as the start of a sentence,
+ * for the same reason. Never what was amended: the product holds no report's
+ * contents (D-160).
+ */
+function describeAmended(
+    report: { report_type: ReportType; filed_on: string },
+    days: string[],
+): string {
+    return `The ${reportTypeLabels[report.report_type]} report filed ${report.filed_on} was filed again on ${days.join(' and ')} to amend it`;
 }
 
 /**
@@ -328,6 +345,32 @@ defineOptions({
                                     }}</template
                                 >
                                 <!--
+                                    The day above is then three years from the
+                                    amended report and not from the filing date
+                                    beside it (D-162).
+                                -->
+                                <div
+                                    v-if="
+                                        contribution.contributor.retention
+                                            .kept_by !== null &&
+                                        contribution.contributor.retention
+                                            .amended_on !== null
+                                    "
+                                    class="max-w-xs"
+                                    :data-test="`contributor-amended-${contribution.id}`"
+                                >
+                                    {{
+                                        describeAmended(
+                                            contribution.contributor.retention
+                                                .kept_by,
+                                            [
+                                                contribution.contributor
+                                                    .retention.amended_on,
+                                            ],
+                                        )
+                                    }}, which is what sets that day.
+                                </div>
+                                <!--
                                     What keeps them when the dates or the
                                     filings that stand would not (D-142,
                                     D-151), and what was looked for and not
@@ -382,8 +425,14 @@ defineOptions({
                                     the three years again. An FEC workshop paper
                                     suggests that it does: “Retain each record
                                     for three years from the date of the report
-                                    on which it was last disclosed.” That is not
-                                    counted here.
+                                    on which it was last disclosed.” An amended
+                                    report recorded here is
+                                    {{
+                                        contribution.contributor.retention
+                                            .amended_since.length === 0
+                                            ? 'counted, and none filed on or after the day of the correction is recorded.'
+                                            : `counted. Filed on or after the day of the correction: ${contribution.contributor.retention.amended_since.join(' and ')}.`
+                                    }}
                                 </div>
                             </div>
                             <!--
@@ -531,7 +580,8 @@ defineOptions({
                             <!--
                                 A dated fact, not a task (D-125, D-128): the
                                 product does not record that the information was
-                                then reported, so nothing takes this away.
+                                then reported, so nothing takes this away, and
+                                an amended report adds its day (D-160).
                             -->
                             <div
                                 v-if="contribution.filed_before_answer !== null"
@@ -555,6 +605,20 @@ defineOptions({
                                 }}. For that, 11 CFR 104.7(b)(4) asks for a memo
                                 Schedule A with the next regularly scheduled
                                 report, or an amendment to the one filed.
+                                <template
+                                    v-if="
+                                        contribution.filed_before_answer
+                                            .amended_on.length > 0
+                                    "
+                                >
+                                    {{
+                                        describeAmended(
+                                            contribution.filed_before_answer,
+                                            contribution.filed_before_answer
+                                                .amended_on,
+                                        )
+                                    }}. What was amended is not recorded here.
+                                </template>
                             </div>
                             <div
                                 v-if="
@@ -576,8 +640,9 @@ defineOptions({
                                 A dated fact, not a task (D-144), in the FEC's
                                 two sentences and no more (Filing amendments,
                                 read 2026-12-28): the product holds no report's
-                                contents, so it cannot say one was wrong or has
-                                been amended, and nothing takes this away.
+                                contents, so it cannot say one was wrong or what
+                                an amended one put right, and nothing takes this
+                                away. An amended report adds its day (D-160).
                             -->
                             <div
                                 v-if="
@@ -612,6 +677,23 @@ defineOptions({
                                 cycle-to-date figures, the committee must also
                                 amend any subsequent reports affected by the
                                 change.”
+                                <template
+                                    v-for="(report, position) in contribution
+                                        .filed_before_correction.reports"
+                                    :key="position"
+                                >
+                                    <template
+                                        v-if="report.amended_on.length > 0"
+                                    >
+                                        {{
+                                            describeAmended(
+                                                report,
+                                                report.amended_on,
+                                            )
+                                        }}. What was amended is not recorded
+                                        here.
+                                    </template>
+                                </template>
                             </div>
                         </td>
                     </tr>

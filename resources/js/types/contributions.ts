@@ -45,19 +45,24 @@ export type AnswerSubject = {
 /**
  * The recorded report that covers a contribution and was filed before
  * information the contribution lacked arrived, with the days it did (D-125).
+ * `amended_on` is each day it was filed again on the first of them or later,
+ * which says nothing of what was amended (D-160).
  */
 export type FiledBeforeAnswer = {
     report_type: ReportType;
     filed_on: string;
     arrived_on: string[];
+    amended_on: string[];
 };
 
 /**
  * How long a contributor's records are kept, as App\Donations\RecordRetention
  * computes it from every date every contribution ever had (D-142) and the
  * recorded filings: through the third anniversary of the latest covering
- * report's filing date, `kept_by`, and erasable the day after (deferral 37).
- * Both null when no recorded report covers any contribution yet; `erasable` is
+ * report's filing date, `kept_by`, or of `amended_on`, the day that report was
+ * filed again to amend it, when that is later and so sets the last day (D-159);
+ * and erasable the day after (deferral 37).
+ * All three null when no recorded report covers any contribution yet; `erasable` is
  * false while any of those dates is uncovered. `earlier_date` is a date since
  * corrected that keeps the records longer than the dates that stand would, and
  * whether a recorded report covers it. `earlier_filing` is the same for a
@@ -66,7 +71,9 @@ export type FiledBeforeAnswer = {
  * `amendment_unread` is whether a report covering a corrected contribution was
  * filed before the correction: no FEC rule was found that says whether an
  * amended one starts the three years again, and an FEC workshop paper suggests
- * that it does (App\Models\Contributor::retention()).
+ * that it does (App\Models\Contributor::retention()). `amended_since` is the
+ * day of each amended one recorded and filed on the day of the correction or
+ * later (D-160).
  */
 export type ContributorRetention = {
     kept_through: string | null;
@@ -75,6 +82,7 @@ export type ContributorRetention = {
         close_of_books: string;
         filed_on: string;
     } | null;
+    amended_on: string | null;
     erasable: boolean;
     earlier_date: { received_on: string; covered: boolean } | null;
     earlier_filing: {
@@ -85,6 +93,7 @@ export type ContributorRetention = {
         covered: boolean;
     } | null;
     amendment_unread: boolean;
+    amended_since: string[];
 };
 
 /**
@@ -101,11 +110,17 @@ export type ContributionCorrection = {
 /**
  * The recorded reports that cover a date a corrected contribution ever had and
  * were filed before the day of its last correction (D-144). Never that one was
- * wrong, or has been amended: the product holds no report's contents.
+ * wrong: the product holds no report's contents. `amended_on` is each day it
+ * was filed again on the day of that correction or later, which does not say
+ * that the correction is what was amended (D-160).
  */
 export type FiledBeforeCorrection = {
     corrected_on: string;
-    reports: { report_type: ReportType; filed_on: string }[];
+    reports: {
+        report_type: ReportType;
+        filed_on: string;
+        amended_on: string[];
+    }[];
 };
 
 /**

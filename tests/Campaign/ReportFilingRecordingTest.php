@@ -127,7 +127,7 @@ test('a second filing with a close of books already recorded is refused with its
 
     $this->actingAs($owner)
         ->post($this->campaignUrl('report-filings'), reportFilingForm(['report_type' => 'pre_election', 'filed_on' => '2026-04-20']))
-        ->assertInvalid(['close_of_books' => 'A filing with this close of books is already recorded.']);
+        ->assertInvalid(['close_of_books' => 'A filing with this close of books is already recorded. If this is that report filed again to amend it, record it from the list of filings as an amended report.']);
 
     expect(ReportFiling::query()->count())->toBe(1);
 
@@ -172,6 +172,7 @@ test('the list shows the filings by close of books, each with the first day of t
                     'covers_from' => null,
                     'close_of_books' => '2025-12-31',
                     'filed_on' => '2026-01-31',
+                    'amended_on' => [],
                     'corrections' => [],
                 ],
                 [
@@ -180,6 +181,7 @@ test('the list shows the filings by close of books, each with the first day of t
                     'covers_from' => '2026-01-01',
                     'close_of_books' => '2026-03-31',
                     'filed_on' => '2026-04-15',
+                    'amended_on' => [],
                     'corrections' => [],
                 ],
                 [
@@ -188,6 +190,7 @@ test('the list shows the filings by close of books, each with the first day of t
                     'covers_from' => '2026-04-01',
                     'close_of_books' => '2026-06-30',
                     'filed_on' => '2026-07-15',
+                    'amended_on' => [],
                     'corrections' => [],
                 ],
             ])

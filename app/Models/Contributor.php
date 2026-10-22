@@ -206,10 +206,13 @@ class Contributor extends Model
      * last disclosed" (Basics for Beginners, page 31, read 2026-12-30). It is
      * course material and does not name amended reports. An amended report the
      * campaign recorded is counted all the same, because erasing too soon
-     * cannot be repaired; one that is not recorded is not.
+     * cannot be repaired; one that is not recorded is not. `amended_since` is
+     * the day of each that is recorded for such a report and was filed on the
+     * day of the contribution's last correction or later (D-160), so the page
+     * can say so either way.
      *
      * @param  string  $today  `Y-m-d`
-     * @return array{kept_through: string|null, kept_by: array{report_type: string, close_of_books: string, filed_on: string}|null, amended_on: string|null, erasable: bool, uncovered: bool, earlier_date: array{received_on: string, covered: bool}|null, earlier_filing: array{report_type: string, close_of_books: string, filed_on: string, corrected_on: string, covered: bool}|null, amendment_unread: bool}
+     * @return array{kept_through: string|null, kept_by: array{report_type: string, close_of_books: string, filed_on: string}|null, amended_on: string|null, erasable: bool, uncovered: bool, earlier_date: array{received_on: string, covered: bool}|null, earlier_filing: array{report_type: string, close_of_books: string, filed_on: string, corrected_on: string, covered: bool}|null, amendment_unread: bool, amended_since: list<string>}
      */
     public function retention(RecordedFilings $recorded, string $today): array
     {
@@ -230,6 +233,13 @@ class Contributor extends Model
         $endedBy = $recorded->lists[$uncovered ?? $longest]['ended_by'];
         $keptBy = $rule['kept_by'] === null ? null : $list[$rule['kept_by']];
 
+        // One entry for each report a corrected contribution names, empty when
+        // no amended one since is recorded.
+        $amendedSince = $this->contributions->flatMap(fn (Contribution $contribution): array => array_map(
+            fn (ReportFiling $filing): array => $filing->amendedSince((string) $contribution->corrections->last()?->correctedOn()),
+            $contribution->filedBeforeCorrection($recorded->filings),
+        ));
+
         return [
             'kept_through' => $rule['kept_through'],
             'kept_by' => $keptBy === null ? null : [
@@ -248,7 +258,8 @@ class Contributor extends Model
                 'corrected_on' => $endedBy['correction']->correctedOn(),
                 'covered' => $uncovered === null,
             ],
-            'amendment_unread' => $this->contributions->contains(fn (Contribution $contribution): bool => $contribution->filedBeforeCorrection($recorded->filings) !== []),
+            'amendment_unread' => $amendedSince->isNotEmpty(),
+            'amended_since' => array_values($amendedSince->flatten()->unique()->sort()->all()),
         ];
     }
 
@@ -265,6 +276,21 @@ class Contributor extends Model
         $retention = $this->retention($recorded, $today);
 
         return $retention['uncovered'] ? null : $retention['kept_through'];
+    }
+
+    /**
+     * How many contributors' last day of keeping differs between two lists of
+     * filings: what the owner is told after a correction or an amended report
+     * (D-152, D-162). One who had no last day, or has none now, is compared as
+     * such.
+     */
+    public static function countMoved(RecordedFilings $before, RecordedFilings $now): int
+    {
+        $today = now()->format('Y-m-d');
+
+        return self::query()->with('contributions.corrections')->get()
+            ->filter(fn (Contributor $contributor): bool => $contributor->lastDayKept($before, $today) !== $contributor->lastDayKept($now, $today))
+            ->count();
     }
 
     /**

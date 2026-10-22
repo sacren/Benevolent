@@ -231,7 +231,7 @@ test('information is late against the corrected filing date (D-153)', function (
     ($this->gift)('2026-03-02', null, 25000);
     ContributorAnswer::factory()->for($this->donor)->create(['received_on' => '2026-04-20']);
     $filing = ($this->file)(ReportType::AprilQuarterly, '2026-03-31', $from);
-    $line = fn (string $filedOn): array => ['report_type' => 'april_quarterly', 'filed_on' => $filedOn, 'arrived_on' => ['2026-04-20']];
+    $line = fn (string $filedOn): array => ['report_type' => 'april_quarterly', 'filed_on' => $filedOn, 'arrived_on' => ['2026-04-20'], 'amended_on' => []];
 
     expect(($this->listed)()['filed_before_answer'])->toBe($before ? $line($from) : null);
 
@@ -249,7 +249,7 @@ test('a report is filed before a contribution\'s correction by its corrected fil
     $this->travelTo('2026-04-22 12:00:00');
     $gift->correct(6000, '2026-03-02');
     $this->travelTo('2026-12-01 12:00:00');
-    $line = fn (string $filedOn): array => ['corrected_on' => '2026-04-22', 'reports' => [['report_type' => 'april_quarterly', 'filed_on' => $filedOn]]];
+    $line = fn (string $filedOn): array => ['corrected_on' => '2026-04-22', 'reports' => [['report_type' => 'april_quarterly', 'filed_on' => $filedOn, 'amended_on' => []]]];
 
     expect(($this->listed)()['filed_before_correction'])->toBe($before ? $line($from) : null);
 

@@ -100,10 +100,12 @@ class ContributionController extends Controller
             $retention[$contributor->id] = [
                 'kept_through' => $rule['kept_through'],
                 'kept_by' => $rule['kept_by'],
+                'amended_on' => $rule['amended_on'],
                 'erasable' => $rule['erasable'],
                 'earlier_date' => $rule['earlier_date'],
                 'earlier_filing' => $rule['earlier_filing'],
                 'amendment_unread' => $rule['amendment_unread'],
+                'amended_since' => $rule['amended_since'],
             ];
         }
 
@@ -158,10 +160,12 @@ class ContributionController extends Controller
 
     /**
      * The recorded report that covers this contribution, when information it
-     * lacked arrived after that report was filed, or null (D-125).
+     * lacked arrived after that report was filed, or null (D-125). It stays
+     * once an amended one is recorded, and gains the day of each filed on the
+     * first day information arrived or later (D-160).
      *
      * @param  list<ReportFiling>  $filings  every filing the campaign recorded
-     * @return array{report_type: string, filed_on: string, arrived_on: list<string>}|null
+     * @return array{report_type: string, filed_on: string, arrived_on: list<string>, amended_on: list<string>}|null
      */
     private function filedBeforeAnswer(Contribution $contribution, bool $itemized, array $filings, string $today): ?array
     {
@@ -184,16 +188,18 @@ class ContributionController extends Controller
             'report_type' => $filing->report_type->value,
             'filed_on' => $filing->filed_on->format('Y-m-d'),
             'arrived_on' => $arrivedOn,
+            'amended_on' => $filing->amendedSince($arrivedOn[0]),
         ];
     }
 
     /**
      * The day this contribution was last corrected, and the recorded reports
      * that cover a date it ever had and were filed before then, or null when
-     * there are none (D-144).
+     * there are none (D-144). Each carries the day of every amended one filed
+     * on the day of that correction or later, and none goes away (D-160).
      *
      * @param  list<ReportFiling>  $filings  every filing the campaign recorded
-     * @return array{corrected_on: string, reports: list<array{report_type: string, filed_on: string}>}|null
+     * @return array{corrected_on: string, reports: list<array{report_type: string, filed_on: string, amended_on: list<string>}>}|null
      */
     private function filedBeforeCorrection(Contribution $contribution, array $filings): ?array
     {
@@ -205,6 +211,7 @@ class ContributionController extends Controller
             'reports' => array_map(fn (ReportFiling $filing): array => [
                 'report_type' => $filing->report_type->value,
                 'filed_on' => $filing->filed_on->format('Y-m-d'),
+                'amended_on' => $filing->amendedSince($last->correctedOn()),
             ], $reports),
         ];
     }

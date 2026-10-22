@@ -15,7 +15,8 @@ export type ReportType =
  * the day after the previous recorded close of books, or null for the
  * earliest, which covers everything before its own close of books. The type
  * and the dates are as they stand; `corrections` holds every earlier set, in
- * the order they were replaced (D-150).
+ * the order they were replaced (D-150), and `amended_on` every day the report
+ * was filed again to amend it, in date order (D-156).
  */
 export type ReportFiling = {
     id: number;
@@ -23,6 +24,7 @@ export type ReportFiling = {
     covers_from: string | null;
     close_of_books: string;
     filed_on: string;
+    amended_on: string[];
     corrections: ReportFilingCorrection[];
 };
 
@@ -38,8 +40,11 @@ export type ReportFilingCorrection = {
     corrected_on: string;
 };
 
-/** The filing the correction form names, holding what stands. */
-export type FilingCorrectionSubject = {
+/**
+ * The filing the correction form and the amended report form name, holding
+ * what stands.
+ */
+export type FilingSubject = {
     id: number;
     report_type: ReportType;
     close_of_books: string;

@@ -22,7 +22,8 @@ use Stringable;
  * recorded is refused**, because two filings closing on one day would leave it
  * ambiguous which of them a contribution relates to
  * (App\Donations\RecordRetention). The database's unique index refuses it too;
- * refused here, the owner reads why. The type is one of
+ * refused here, the owner reads why, and where the same report filed
+ * again to amend it goes (D-156). The type is one of
  * App\Donations\ReportType's.
  *
  * Authority is asked by the controller, not here. Nothing here is legal
@@ -68,7 +69,7 @@ class RecordReportFilingRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'close_of_books.unique' => 'A filing with this close of books is already recorded.',
+            'close_of_books.unique' => 'A filing with this close of books is already recorded. If this is that report filed again to amend it, record it from the list of filings as an amended report.',
         ];
     }
 

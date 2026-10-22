@@ -78,22 +78,17 @@ class ReportFilingCorrectionController extends Controller
     /**
      * How many contributors' last day of keeping is not the one it was before
      * this filing's last correction. Both are read from the same rows, so
-     * nothing another owner records meanwhile is counted. One who had no last
-     * day, or has none now, is compared as such.
+     * nothing another owner records meanwhile is counted.
      *
      * @param  list<ReportFiling>  $filings  every filing the campaign recorded, with its corrections
      */
     private function contributorsMoved(ReportFiling $corrected, array $filings): int
     {
-        $now = new RecordedFilings($filings);
         $before = new RecordedFilings(array_map(
             fn (ReportFiling $filing): ReportFiling => $filing->is($corrected) ? $filing->beforeLastCorrection() : $filing,
             $filings,
         ));
-        $today = now()->format('Y-m-d');
 
-        return Contributor::query()->with('contributions.corrections')->get()
-            ->filter(fn (Contributor $contributor): bool => $contributor->lastDayKept($before, $today) !== $contributor->lastDayKept($now, $today))
-            ->count();
+        return Contributor::countMoved($before, new RecordedFilings($filings));
     }
 }

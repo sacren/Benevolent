@@ -4,6 +4,7 @@ import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { reportTypeLabels as labels } from '@/lib/reportTypes';
 import { create, index } from '@/routes/report-filings';
+import { create as recordAmendment } from '@/routes/report-filings/amendments';
 import { create as correctFiling } from '@/routes/report-filings/corrections';
 import type { ReportFiling } from '@/types';
 
@@ -62,11 +63,12 @@ defineOptions({
             previous report's close of books through its own. The earliest
             recorded report covers everything received before its close of
             books. A contribution's records are kept for three years from the
-            filing date of the report that covers it. A corrected filing is read
-            by its right values, and the earlier ones stay beside it. A
-            correction never shortens how long records are kept: they are kept
-            for the longest these filings, as they ever stood, would require.
-            This is arithmetic, not legal advice.
+            latest day the report that covers it was filed, whether first or
+            again to amend it. A corrected filing is read by its right values,
+            and the earlier ones stay beside it. A correction never shortens how
+            long records are kept: they are kept for the longest these filings,
+            as they ever stood, would require. This is arithmetic, not legal
+            advice.
         </p>
 
         <div
@@ -143,7 +145,30 @@ defineOptions({
                                 {{ filing.close_of_books }}
                             </template>
                         </td>
-                        <td class="px-4 py-3">{{ filing.filed_on }}</td>
+                        <td class="px-4 py-3">
+                            {{ filing.filed_on }}
+                            <!--
+                                Every day it was filed again, beside the first
+                                filing, which stays as it was (D-156).
+                            -->
+                            <ul
+                                v-if="filing.amended_on.length > 0"
+                                class="mt-1 text-muted-foreground"
+                                :data-test="`filing-amendments-${filing.id}`"
+                            >
+                                <li v-for="day in filing.amended_on" :key="day">
+                                    Filed again {{ day }} to amend it
+                                </li>
+                            </ul>
+                            <div>
+                                <Link
+                                    :href="recordAmendment(filing.id)"
+                                    class="text-sm underline underline-offset-4"
+                                    :data-test="`amend-filing-${filing.id}`"
+                                    >Record an amended report</Link
+                                >
+                            </div>
+                        </td>
                     </tr>
                 </tbody>
             </table>

@@ -12,6 +12,7 @@ use App\Http\Controllers\FollowUpRequestController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\OperatorController;
 use App\Http\Controllers\OperatorInvitationController;
+use App\Http\Controllers\ReportFilingAmendmentController;
 use App\Http\Controllers\ReportFilingController;
 use App\Http\Controllers\ReportFilingCorrectionController;
 use App\Http\Controllers\SegmentController;
@@ -201,6 +202,12 @@ Route::middleware('tenant')->group(function (): void {
         // Host header's to say.
         Route::get('report-filings/{filing}/corrections/create', [ReportFilingCorrectionController::class, 'create'])->name('report-filings.corrections.create');
         Route::post('report-filings/{filing}/corrections', [ReportFilingCorrectionController::class, 'store'])->name('report-filings.corrections.store');
+
+        // Recording that a report was filed again to amend it (D-156): a day
+        // beside the filing, which does not change. No route corrects or
+        // removes one (D-161).
+        Route::get('report-filings/{filing}/amendments/create', [ReportFilingAmendmentController::class, 'create'])->name('report-filings.amendments.create');
+        Route::post('report-filings/{filing}/amendments', [ReportFilingAmendmentController::class, 'store'])->name('report-filings.amendments.store');
 
         // Erasing a contributor once their records are no longer required
         // (deferral 37): the rows deleted (D-118) by an owner's act (D-119).

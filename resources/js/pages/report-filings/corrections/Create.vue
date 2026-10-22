@@ -8,11 +8,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { reportTypeLabels as labels } from '@/lib/reportTypes';
 import { index } from '@/routes/report-filings';
+import { create as recordAmendment } from '@/routes/report-filings/amendments';
 import { create } from '@/routes/report-filings/corrections';
-import type { FilingCorrectionSubject, ReportType } from '@/types';
+import type { FilingSubject, ReportType } from '@/types';
 
 defineProps<{
-    filing: FilingCorrectionSubject;
+    filing: FilingSubject;
     report_types: ReportType[];
 }>();
 
@@ -21,7 +22,7 @@ defineProps<{
  * the breadcrumb names the filing's id.
  */
 defineOptions({
-    layout: (props: { filing: FilingCorrectionSubject }) => ({
+    layout: (props: { filing: FilingSubject }) => ({
         breadcrumbs: [
             { title: 'Report filings', href: index() },
             { title: 'Correct a filing', href: create(props.filing.id) },
@@ -51,8 +52,13 @@ defineOptions({
         -->
         <p class="max-w-2xl text-sm">
             A correction can lengthen how long contributors' records are kept,
-            and never shortens it. A report filed again to amend the first is
-            not entered here.
+            and never shortens it. A report filed again to amend it is not
+            entered here, but as
+            <Link
+                :href="recordAmendment(filing.id)"
+                class="underline underline-offset-4"
+                >an amended report</Link
+            >.
         </p>
 
         <Form

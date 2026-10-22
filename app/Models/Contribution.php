@@ -179,8 +179,9 @@ class Contribution extends Model
      * (https://www.fec.gov/help-candidates-and-committees/filing-amendments/,
      * section "Amending reporting forms", read 2026-12-28). **The product
      * holds no report's contents**, so this says that a report covers the
-     * date, never that it was wrong or has been amended. A report filed on the
-     * day of the correction is left out: which came first is not recorded.
+     * date, never that it was wrong, nor that an amended one recorded beside
+     * it put this right (D-160). A report filed on the day of the correction is
+     * left out: which came first is not recorded.
      * Nothing here is legal advice.
      *
      * @param  list<ReportFiling>  $filings  every filing the campaign recorded

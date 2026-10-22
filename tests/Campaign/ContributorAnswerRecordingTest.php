@@ -260,6 +260,7 @@ test('the list names the report that was filed before the information arrived', 
         'report_type' => 'april_quarterly',
         'filed_on' => '2026-04-15',
         'arrived_on' => ['2026-04-20'],
+        'amended_on' => [],
     ])->and(($this->listed)($small)['filed_before_answer'])->toBeNull()
         ->and(($this->listed)($uncovered)['filed_before_answer'])->toBeNull();
 });

@@ -113,7 +113,7 @@ At the last deploy, step 5 compared 43 lines and none differed. The script is no
 - **Districts are those of the 119th Congress.** Several states redrew their maps for the 2026 election, and the shipped Census data predates that.
 - **House seats only.** The contribution rules use the House election cycle, and a Senate seat is refused.
 - **One server**, with no failover.
-- **The contribution rules are arithmetic, not legal advice.** Special elections, amended reports and contributions designated for another cycle are not modeled.
+- **The contribution rules are arithmetic, not legal advice.** Special elections and contributions designated for another cycle are not modeled. An amended report is recorded by its day alone, not by what it changed.
 
 ## Run it locally
 
