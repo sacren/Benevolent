@@ -102,7 +102,8 @@ test('an amended report waits for an erasure that has read the filings', functio
         ->and(ReportFilingAmendment::query()->count())->toBe(1);
 });
 
-test('an amended report waits for a correction of its filing, and both are kept', function (): void {
+test('an amended report waits for a correction of its filing and of no other, and both are kept', function (): void {
+    $other = ReportFiling::factory()->create(['close_of_books' => '2025-06-30', 'filed_on' => '2025-07-15']);
     DB::connection('rival')->table('report_filing_corrections')->insert([
         'report_filing_id' => $this->filing->getKey(), 'report_type' => 'april_quarterly',
         'close_of_books' => '2025-03-31', 'filed_on' => '2025-04-15', 'created_at' => now(), 'updated_at' => now(),
@@ -110,6 +111,8 @@ test('an amended report waits for a correction of its filing, and both are kept'
     DB::connection('rival')->table('report_filings')->where('id', $this->filing->getKey())->update(['filed_on' => '2025-04-10']);
 
     expectWaitsToReadTheFiling($this->amend, 'for update');
+    // Only its own filing is locked, so another's amended report goes through.
+    expect($other->amend('2025-08-20'))->toBeTrue();
 
     DB::connection('rival')->commit();
 

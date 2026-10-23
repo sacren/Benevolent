@@ -95,6 +95,11 @@ test('records are kept through three years from the latest day, and erasable the
         '2025-03-02', ['2025-03-31', '2025-04-15'], ['2025-04-15'],
         '2028-04-15', '2028-04-16', null, '.',
     ],
+    'amended the day after it was filed, which is named' => [
+        '2025-03-02', ['2025-03-31', '2025-04-15'], ['2025-04-16'],
+        '2028-04-16', '2028-04-17', '2025-04-16',
+        '. The report closing 2025-03-31 and filed 2025-04-15 was filed again on 2025-04-16 to amend it.',
+    ],
     // 2031 is no leap year: the later reading, as for a filing date.
     'amended on the 29th of February' => [
         '2025-03-02', ['2025-03-31', '2025-04-15'], ['2028-02-29'],
