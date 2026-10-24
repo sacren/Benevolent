@@ -174,6 +174,18 @@ test('the owner is told how many contributors\' last day of keeping this amended
     'one earlier than another already recorded, which moves nobody' => [['2025-05-20'], '2025-05-10', 0],
 ]);
 
+test('the number leaves out whoever an earlier correction of the same filing moved', function (): void {
+    // Corrected to five days later, which moved this donor; filed again on
+    // that day, which moves nobody.
+    ($this->donor)('2025-03-02');
+    $april = ($this->file)(ReportType::AprilQuarterly, '2025-03-31', '2025-04-10');
+    $april->correct(ReportType::AprilQuarterly, '2025-03-31', '2025-04-15');
+
+    ($this->amend)($april, '2025-04-15')
+        ->assertSessionHasNoErrors()
+        ->assertInertiaFlash('toast.message', 'Amended report recorded. Contributors whose last day of keeping moved: 0.');
+});
+
 test('counting runs no more queries for more contributors', function (): void {
     $filing = ($this->file)(ReportType::AprilQuarterly, '2025-03-31', '2025-04-15');
     $queries = function (string $day) use ($filing): int {

@@ -181,6 +181,22 @@ test('a contribution no report covers keeps the records, and no amended report i
     $this->assertModelExists($this->donor);
 });
 
+test('erasing one contributor leaves the amended report that keeps another', function (): void {
+    // The year-end report, never amended, covers the one erased; April's
+    // first filing alone would have let the other go too.
+    ($this->gift)('2024-11-02');
+    $kept = Contributor::factory()->create();
+    ($this->gift)('2025-03-02', $kept);
+    ($this->file)(ReportType::YearEnd, '2024-12-31', '2025-01-31');
+    ($this->file)(ReportType::AprilQuarterly, '2025-03-31', '2025-04-15')->amend('2025-05-20');
+    $this->travelTo('2028-05-20 12:00:00');
+
+    ($this->erase)()->assertSessionHasNoErrors();
+
+    $this->assertModelMissing($this->donor);
+    expect(($this->retention)($kept))->toMatchArray(['kept_through' => '2028-05-20', 'amended_on' => '2025-05-20', 'erasable' => false]);
+});
+
 test('over generated histories the answer is the longest, worked out apart from the rule, and never sooner for an amended report', function (): void {
     $random = new Randomizer(new Mt19937(19));
     $day = fn (int $days): string => (new DateTimeImmutable('2025-01-01'))->modify("+$days days")->format('Y-m-d');
